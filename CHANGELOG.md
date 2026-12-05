@@ -7,6 +7,7 @@
 ---
 
 ### Unreleased
+- **docs**: Added `docs/ARCHITECTURE.md` (component map, threading, key flows), repo-root `AGENTS.md` (maintainer rules: intentional versionCode=1, log stripping, parked M5, CI-is-verification, gh push), `docs/DECISIONS.md` (12 decision records) and `docs/OPEN_CHECKS.md` (device-only items awaiting confirmation), so future maintenance starts from written-down knowledge.
 
 ### v1.5.9
 - **ci**: Pull requests to `master` now fail a `Changelog` check unless they add a bullet under `### Unreleased` (opt out with the `skip-changelog` label), so every tag has its release notes ready.
