@@ -48,3 +48,6 @@ screenshot*.png
 FDROID_SETUP_HISTORY.md
 GEMINI.md
 app/release.keystore
+
+# Machine/agent-specific maintainer notes (see AGENTS.md)
+AGENTS.local.md

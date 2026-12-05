@@ -91,6 +91,19 @@ Smart Edge is built to be yours. In the settings, you can adjust:
 
 ---
 
+<h2 align="center">Contributing & Maintenance</h2>
+
+Start with [AGENTS.md](AGENTS.md), which holds the maintainer rules, what is intentional and the release procedure. Then read:
+
+*   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): component map, threading and testing.
+*   [docs/DECISIONS.md](docs/DECISIONS.md): why things are the way they are.
+*   [docs/OPEN_CHECKS.md](docs/OPEN_CHECKS.md): behaviour that still needs confirming on a device.
+*   [docs/RESTRUCTURE.md](docs/RESTRUCTURE.md): the agreed refactor plan.
+
+Every pull request adds a bullet under `### Unreleased` in [CHANGELOG.md](CHANGELOG.md).
+
+---
+
 <h2 align="center">License</h2>
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.

@@ -4,6 +4,10 @@ These can only be confirmed on a phone. Code fixes are listed where they
 exist; "fix applied" means the change is on master and CI-green, but nobody
 has seen it behave on a device yet.
 
+Reference device: OnePlus 13 (CPH2653), Android 15. List reviewed
+2026-12-05. When you add an item, give it the date and the Android version
+where it was seen.
+
 ## Fixes awaiting on-device confirmation
 
 - **Volume slide after the batch bound (4 steps) and indicator refresh** —

@@ -1,10 +1,12 @@
 # Smart-Edge architecture
 
-> Status: master at v1.5.9. All 52 Kotlin files live in one flat package,
-> `com.imi.smartedge.sidebar.panel`. There is no `ui/` / `service/` / `data/`
-> split — the package split was deliberately deferred (see
-> `docs/DECISIONS.md`, 2026-12-05); the file-level decomposition of the big
-> classes is what would actually help, not the directories.
+> Status as of v1.5.9 (2026-12-05): all Kotlin sources live in one flat
+> package, `com.imi.smartedge.sidebar.panel`. There is no `ui/` / `service/` /
+> `data/` split. The package split was deliberately deferred (see
+> `docs/DECISIONS.md`, 2026-12-05 and 2026-12-06), because the file-level
+> decomposition of the big classes is what would help, not the directories.
+> The agreed order is in `docs/RESTRUCTURE.md`. Line counts below are
+> approximate as of that date.
 
 ## Entry points
 
@@ -45,9 +47,11 @@ Owns all overlay windows (added via `WindowManager`) and most tool actions:
   engine-ready callback); `onConfigurationChanged` re-gates the notch handle
   on rotation.
 
-This is the file most likely to need splitting: handle, panel and gesture
-logic share its mutable state. See the structure-review note in
-`docs/DECISIONS.md`.
+This is the file most likely to need splitting: handle, panel and tool
+logic share its mutable state. Gesture handling is not here; it lives in the
+handle views. The planned split is HandleController, PanelController,
+ToolActions and EngineIndicator, behind this service as a lifecycle shell.
+See `docs/RESTRUCTURE.md` phase 3.
 
 ## Handles and gestures
 
@@ -165,7 +169,7 @@ logic share its mutable state. See the structure-review note in
 
 ## Testing
 
-- `app/src/test`: 10 files, 177 `@Test` methods, all JVM, all pure functions
+- `app/src/test` (as of 2026-12-05: 10 files, 177 `@Test` methods): all JVM, all pure functions
   extracted from Android-dependent code (slide math, volume math, brightness
   accumulator, locale order, custom-item JSON/validation, recents split,
   tool-visibility mapping). No `androidTest` — no instrumented or UI tests.
@@ -195,4 +199,10 @@ logic share its mutable state. See the structure-review note in
   `SetupActivity`, `SecureSettingsDialog`, `AccessibilityGuideDialog`
 - Misc: `MainActivity`, `ToggleActivity`, `AppPickerActivity`,
   `AppSinglePickerDialog`, `ProcessTextActivity`, `TextAction`, `AppInfo`,
-  `AppIconModelLoader`, `Extensions`, `MIUIUtils`, `VivoUtils`
+  `AppIconModelLoader`, `Extensions`
+
+Frozen component names (system- or launcher-bound, never move; see
+`AGENTS.md`): `SidePanelApp`, `MainActivity`, `ToggleActivity`,
+`ProcessTextActivity`, `FloatingPanelService`, `PanelAccessibilityService`,
+`NotificationTrackingService`, `PanelTileService`, `BootReceiver`,
+`SmartEdgeDeviceAdminReceiver`.
