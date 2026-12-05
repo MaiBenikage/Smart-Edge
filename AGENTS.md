@@ -1,109 +1,109 @@
 # AGENTS.md — maintainer notes for Smart-Edge
 
-This file is for anyone (human or AI) maintaining this repo. It records the
-decisions and traps that are not visible from the code alone. If you change a
-rule here, say so in the commit message.
+This file is for anyone, human or AI, who maintains this repo. It records
+decisions and traps you can't see from the code alone. If you change a rule
+here, say so in the commit message.
+
+This file is tool-neutral. Put notes about your own machine, VM or agent in
+a gitignored `AGENTS.local.md` (paths, proxies, credentials, commit
+identity). Never commit tokens, token locations or machine paths.
+
+Read first: `docs/ARCHITECTURE.md` (component map),
+`docs/DECISIONS.md` (settled choices; do not re-report them),
+`docs/OPEN_CHECKS.md` (device-only items) and `docs/RESTRUCTURE.md`
+(the agreed refactor plan and its order).
 
 ## Do not "fix" these — they are intentional
 
 - `versionCode = 1` is intentional by design. Do not bump it.
 - ProGuard strips ALL `Log` calls in release builds (see
-  `app/proguard-rules.pro`). This is intentional (privacy: no crash-reporting
-  service, release logs go nowhere). Keep the stripping; do not re-add
-  logging without asking the maintainer.
+  `app/proguard-rules.pro`). This is intentional for privacy: there is no
+  crash-reporting service, so release logs go nowhere. Keep the stripping,
+  and do not re-add logging without asking the maintainer.
 - The deprecated `startActivityAndCollapse(Intent)` call in
-  `PanelTileService.startAction` is necessary: below API 34 it is the only
-  overload that exists. It carries a scoped `@SuppressLint` with the
-  reasoning — leave it.
+  `PanelTileService.startAction` is needed: below API 34 it is the only
+  overload that exists. It carries a scoped `@SuppressLint` that explains
+  why, so leave it.
 - `resourceConfigurations` in `app/build.gradle.kts` is NOT deprecated under
-  the toolchain in use (AGP 8.3.2). It would only need replacing with
-  `androidResources.localeFilters` if the toolchain is bumped.
-- Do NOT backfill the 1.4/1.5 CHANGELOG sections. They were never written and
-  the history is intentionally left as-is.
-- Do NOT add diagnostic logging without asking. Diagnostic logs added to
-  `MediaVolumeApplier` were removed at the maintainer's request.
+  the current toolchain (AGP 8.3.2).
+- Do NOT backfill the 1.4/1.5 CHANGELOG sections.
+- Do NOT add diagnostic logging without asking.
+- The app has no NFC. Do not add NFC handling.
+
+## Hard rules (break these and users break)
+
+- **Frozen component names.** Never rename these classes or move them out
+  of `com.imi.smartedge.sidebar.panel`, because the system, launchers or
+  saved user state bind to them:
+  - `SidePanelApp`, `MainActivity` (launcher)
+  - `ToggleActivity`, which `res/xml/shortcuts.xml` names in full, and
+    pinned shortcuts depend on it
+  - `ProcessTextActivity`
+  - `FloatingPanelService`, `PanelAccessibilityService` (and its
+    accessibility config), `NotificationTrackingService`, `PanelTileService`
+  - `BootReceiver`, `SmartEdgeDeviceAdminReceiver`
+
+  If a move is unavoidable, keep the old name with an `activity-alias`.
+  The internal, non-exported activities (settings, setup, picker) may move,
+  but only with the manifest edit in the same commit.
+- **String parity.** Every key in `res/values/strings.xml` must exist in
+  `res/values-es/strings.xml`, and the reverse. Add both in the same commit.
+- **Prefs compatibility.** `PanelPreferences` stays one `SharedPreferences`
+  file (`side_panel_prefs`) with its existing keys. Export/import must keep
+  reading older backups.
+- **Overlay threading.** Overlay and `WindowManager` work stays on the main
+  thread, and handles never use a Snackbar.
+- **Pushes.** Work goes on a branch with a draft PR. Push to `master` only
+  when the maintainer asks. Tags are `vX.Y.Z`.
 
 ## Toolchain — M5 is parked
 
 - Current: AGP 8.3.2 / Kotlin 1.9.24 / Gradle 8.6 / SDK 34 / Shizuku 13.1.0 /
   colorpickerview 2.3.0.
-- The M5 bump (AGP 9.5.1, Kotlin 2.4.21, Gradle 9.9.1, SDK 36, Shizuku
-  13.1.5, colorpickerview 2.5.0) was attempted 2026-11-12 and reverted after
-  four CI failures. Blocker: AGP 9.5.1 embeds Kotlin 2.2.0, which cannot read
-  2.4.0 metadata (~7,200 cascading errors). Do not retry without a new
-  decision from the maintainer. If it is revisited, the alternatives are AGP
-  8.6/8.7 with SDK 35, or a later 9.x whose embedded Kotlin reads 2.4.0
-  metadata.
-- Gradle 9.9.1's daemon cannot connect in this VM (single-use daemon starts
-  but the client can't reach it); the 8.6 binary works. To regenerate wrapper
-  files for a newer Gradle, run the 8.6 wrapper task with
-  `--gradle-version <ver> --distribution-type bin` in an empty dir.
+- The M5 bump (AGP 9.5.1, Kotlin 2.4.21, Gradle 9.9.1, SDK 36) was reverted
+  on 2026-11-12. AGP 9.5.1 embeds Kotlin 2.2.0, which cannot read 2.4.0
+  metadata. Do not retry without a new maintainer decision. If it is
+  revisited, the alternatives are AGP 8.6/8.7 with SDK 35, or a later 9.x
+  whose embedded Kotlin reads 2.4.0 metadata.
 
 ## Build and verify — CI is the source of truth
 
-- Local Gradle builds cannot run in this VM (dependency downloads fail). Do
-  not present a local build failure as a code failure — CI is the
-  verification.
-- JDK: Temurin 17 at `~/jdk-17.0.21+9` (`JAVA_HOME` must be set; `java` is
-  not on PATH). Android SDK 34 at `~/android-sdk`. Gradle 8.6 at
-  `~/gradle-dist/gradle-8.6/bin/gradle`.
-- Local JVM tests only cover pure-math classes: compile with the Gradle 8.6
-  embeddable Kotlin compiler (all jars in `~/gradle-dist/gradle-8.6/lib/` on
-  its classpath) and run with JUnitCore. Android UI/applier files are NOT in
-  the local compile set — CI verifies them.
-- CI runs take ~2.5–3.5 min. Wait with `sleep 270` then check the run via
-  the public GitHub API. Job logs require admin — read them via a browser
-  signed in as the maintainer.
-- Lint: `checkReleaseBuilds = true`, `abortOnError = true`. No lint
-  baseline.
-- After any edit touching a file with secrets (`${{ secrets.… }}` in
-  workflows), verify the refs survived: tool output displays them as
-  `<redacted>`, and writing that text back literally breaks the file. Check
-  with `grep -c 'secrets\.'`.
+- Needs JDK 17 and Android SDK 34.
+  - Unit tests: `./gradlew :app:testDebugUnitTest`
+  - Lint and release build: `./gradlew :app:lintRelease :app:assembleRelease`
+- CI (`test.yml`, `ci.yml`) runs exactly these. If you can't build
+  locally, treat CI as the verification, and never report a local
+  environment failure as a code failure.
+- Lint: `checkReleaseBuilds = true`, `abortOnError = true`, no baseline.
+- Unit tests cover only the pure logic pulled out of Android code. View,
+  service and applier behaviour needs a device: add it to
+  `docs/OPEN_CHECKS.md` rather than claiming it works.
+- Workflow files contain `${{ secrets.… }}` refs. Some tools show them as
+  `<redacted>`, and writing that text back literally breaks the file.
+  After editing a workflow, check that the refs survived, for example with
+  `grep -c 'secrets\.'`.
 
-## Pushing
+## Changelog and releases
 
-- Direct git push works from this VM via the GitHub CLI (`gh auth login`,
-  scopes `repo` + `workflow`), configured as git's credential helper
-  (`gh auth git-credential`). Plain `git push` covers code, workflow files
-  and tags — no browser, no approval card.
-- SSH does NOT work from this VM: the egress proxy resets SSH connections
-  during the handshake on port 22 and on ssh.github.com:443 alike. Do not
-  switch the remote to SSH.
-- The Meta Muse AI GitHub App lacks the `workflows` permission, so the old
-  API/connector push route could never push workflow files. Do not go back
-  to it.
-- The gh token is stored in plain text at `~/.config/gh/hosts.yml` (this VM
-  has no system credential store). It can be revoked at GitHub Settings →
-  Applications → Authorized OAuth Apps → GitHub CLI.
-- Pushes go to `master` only when the maintainer asks. Tags are `vX.Y.Z`.
-  Local commits from this VM use `-c user.name="Muse"
-  -c user.email="muse@local"`.
+- Every PR to `master` adds a `- ` bullet under `### Unreleased` in
+  `CHANGELOG.md`, or carries the `skip-changelog` label. `changelog.yml`
+  enforces this.
+- A tag needs its `### vX.Y.Z` section on master BEFORE the tag is pushed;
+  otherwise `release.yml` fails fast by design.
+- Procedure:
+  1. Rename `### Unreleased` to `### vX.Y.Z`, keeping a fresh empty
+     `### Unreleased` on top.
+  2. Merge that to master.
+  3. Tag the head as `vX.Y.Z` and push the tag.
 
-## Releases
-
-- A tag needs its `### vX.Y.Z` section in CHANGELOG.md BEFORE it is pushed,
-  or the release workflow fails fast at the changelog check by design (this
-  bit v1.5.6).
-- Procedure: rename `### Unreleased` → `### vX.Y.Z` in CHANGELOG.md (keep a
-  fresh empty `### Unreleased` on top), push to master, then `git tag vX.Y.Z`
-  at that head and push the tag. The release workflow tests the tag, builds
-  the signed APK, and publishes the GitHub release with the changelog
-  section as notes.
-- `changelog.yml` requires PRs to master to add a bullet under
-  `### Unreleased` (or a new `### vX.Y.Z` section with ≥1 bullet), unless
-  the PR carries the `skip-changelog` label.
-- v1.5.7 was skipped entirely (v1.5.6 → v1.5.8). F-Droid publishing is
-  manual (the maintainer copies the APK).
+  The release workflow tests the tag, signs the APK and publishes the
+  release with that section as its notes.
+- v1.5.7 was skipped on purpose. F-Droid publishing is manual.
 
 ## Conventions
 
-- Commits use short prefixes: `feat(...)`, `fix(...)`, `ci`,
-  `chore(...)`.
-- One tick is one hardware step: volume and brightness move 1% per step. The
-  maintainer's OnePlus 13 (CPH2653, Android 15) has 160 media steps.
-- The app has no NFC. Do not add NFC handling; the OplusNfcTool on the phone
-  is a OnePlus/Oppo system component, not called by this app.
-- See `docs/ARCHITECTURE.md` for the component map, `docs/DECISIONS.md`
-  for why things are the way they are, and `docs/OPEN_CHECKS.md` for the
-  device-only items still awaiting confirmation.
+- Commit prefixes: `feat(...)`, `fix(...)`, `ci`, `docs`, `chore(...)`.
+- One tick is one hardware step: volume and brightness move one step per
+  tick. Don't assume 15 media steps; some phones have 160.
+- Keep docs free of hard counts that rot (file counts, line counts). If a
+  count matters, date it.
