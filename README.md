@@ -156,6 +156,8 @@ intentional and the release procedure. Then read:
 - [docs/OPEN_CHECKS.md](docs/OPEN_CHECKS.md): behaviour still to confirm on a
   device.
 - [docs/RESTRUCTURE.md](docs/RESTRUCTURE.md): the agreed refactor plan.
+- [docs/SPLIT-SPEC.md](docs/SPLIT-SPEC.md): the file-by-file split
+  specification.
 
 Every pull request adds a bullet under `### Unreleased` in
 [CHANGELOG.md](CHANGELOG.md), or carries the `skip-changelog` label.

@@ -11,7 +11,8 @@ identity). Never commit tokens, token locations or machine paths.
 Read first: `docs/ARCHITECTURE.md` (component map),
 `docs/DECISIONS.md` (settled choices; do not re-report them),
 `docs/OPEN_CHECKS.md` (device-only items) and `docs/RESTRUCTURE.md`
-(the agreed refactor plan and its order).
+(the agreed refactor plan and its order), with its file-level detail in
+`docs/SPLIT-SPEC.md`.
 
 ## Do not "fix" these — they are intentional
 
