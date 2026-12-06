@@ -8,7 +8,7 @@ reviewer needs to agree to first. It records what is to be built and how
 | Spec | Status | What it covers |
 |---|---|---|
 | [restructure-plan.md](restructure-plan.md) | Agreed ([ADR 0013](../adr/0013-restructure-order-tooling-tests-splits-then-packages.md)); phase 1 not started | the phased order for decomposing the codebase |
-| [split-spec.md](split-spec.md) | Agreed parts follow the plan; proposals P1–P6 await approval | file-by-file detail, execution contexts, PR order |
+| [split-spec.md](split-spec.md) | Agreed; proposals P1–P6 adopted 2026-12-06 (ADR 0015) | file-by-file detail, execution contexts, PR order |
 
 ## Writing a spec
 
