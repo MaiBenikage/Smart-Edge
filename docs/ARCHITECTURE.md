@@ -5,7 +5,8 @@
 > `data/` split. The package split was deliberately deferred (see
 > `docs/DECISIONS.md`, 2026-12-05 and 2026-12-06), because the file-level
 > decomposition of the big classes is what would help, not the directories.
-> The agreed order is in `docs/RESTRUCTURE.md`. Line counts below are
+> The agreed order is in `docs/RESTRUCTURE.md`; the file-level detail is in
+> `docs/SPLIT-SPEC.md`. Line counts below are
 > approximate as of that date.
 
 ## Entry points
@@ -156,16 +157,29 @@ See `docs/RESTRUCTURE.md` phase 3.
 
 ## Threading rules
 
-- UI and all overlay work on the main thread. `FloatingPanelService` has a
-  `serviceScope`; blocking work (shell, `pm grant`, package lookups, recents
-  validation) goes to `Dispatchers.IO` or a dedicated single thread (the
-  volume shell executor).
+- UI and all overlay work run on the main thread. Do not move overlay work
+  off it.
+- Execution contexts (as of 2026-12-06). Each keeps its owner, dispatcher
+  and thread; a refactor moves code together with the executor it runs on,
+  and never merges, adds or removes one:
+
+  | Executor | Owner | Runs on | Used for |
+  |---|---|---|---|
+  | `serviceScope` | FloatingPanelService | Main + Job | the service's own coroutines |
+  | `iconPreloadScope` | AppRepository | IO + SupervisorJob | icon preloading |
+  | `scope` | AutomationManager | IO + SupervisorJob | engine probes, Shizuku/root work |
+  | `_scope` | AppPickerPanelView | Main + Job, recreated on attach | picker loading |
+  | `lifecycleScope` | AppPickerActivity, settings activities, dialogs | Main/IO per launch | settings I/O, `pm grant` |
+  | `shellExecutor` | MediaVolumeApplier | single daemon thread `MediaVolumeApplier-shell` | volume shell sets |
+  | `autoActionExecutor` | ActionDispatcher | single daemon thread `SmartEdge-AutoAction` | automation actions |
+  | `collectExecutor` | PanelAccessibilityService | single thread | window-content collection |
+
 - `MediaVolumeApplier`'s shell executor is single-threaded and daemon; the
   main-thread set is skipped while shell batches are in flight so the two
-  can't race.
-- Gesture touch handling runs on the main thread; the volume shell work runs
-  on its dedicated executor; blocking I/O runs on `Dispatchers.IO`. Do not
-  move overlay work off the main thread.
+  can't race. This isolation is the design: never fold it into a coroutine
+  scope.
+- Gesture touch handling runs on the main thread; blocking I/O (package
+  lookups, recents validation) runs on `Dispatchers.IO`.
 
 ## Testing
 
@@ -199,7 +213,8 @@ See `docs/RESTRUCTURE.md` phase 3.
   `SetupActivity`, `SecureSettingsDialog`, `AccessibilityGuideDialog`
 - Misc: `MainActivity`, `ToggleActivity`, `AppPickerActivity`,
   `AppSinglePickerDialog`, `ProcessTextActivity`, `TextAction`, `AppInfo`,
-  `AppIconModelLoader`, `Extensions`
+  `AppIconModelLoader`, `Extensions` (also holds the OEM helpers
+  `MIUIUtils` and `VivoUtils`)
 
 Frozen component names (system- or launcher-bound, never move; see
 `AGENTS.md`): `SidePanelApp`, `MainActivity`, `ToggleActivity`,

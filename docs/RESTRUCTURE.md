@@ -3,7 +3,8 @@
 Agreed order for decomposing the codebase. Each phase lands as its own PR or
 PRs, and each one must leave CI green and the app behaving the same. See
 `docs/DECISIONS.md` (2026-12-05, 2026-12-06) for why tests come before
-splits and packages come last.
+splits and packages come last. `docs/SPLIT-SPEC.md` gives the
+file-by-file detail, the execution contexts and the open proposals.
 
 ## Constraints that apply to every phase
 
