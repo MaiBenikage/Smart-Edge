@@ -7,6 +7,7 @@
 ---
 
 ### Unreleased
+- **docs**: The README now describes this fork as it is: its status, version line, GitHub-only distribution, what the fork changed, the real feature list, signing-key install notes and build commands. The upstream F-Droid badge and the inaccurate "clean architecture" claim are gone.
 - **docs**: The maintainer docs are now tool-neutral. `AGENTS.md` no longer carries machine-specific notes or credential locations; those go in a gitignored `AGENTS.local.md`. `AGENTS.md` now lists hard rules: frozen component names, en/es string parity, prefs compatibility and overlay threading. Added `docs/RESTRUCTURE.md`, the phased refactor plan. `docs/DECISIONS.md` is sorted newest-first and records the restructure order. `docs/ARCHITECTURE.md` drops two classes that don't exist and dates its counts. The README links the docs.
 - **docs**: Added `docs/ARCHITECTURE.md` (component map, threading, key flows), repo-root `AGENTS.md` (maintainer rules: intentional versionCode=1, log stripping, parked M5, CI-is-verification, gh push), `docs/DECISIONS.md` (12 decision records) and `docs/OPEN_CHECKS.md` (device-only items awaiting confirmation), so future maintenance starts from written-down knowledge.
 

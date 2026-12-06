@@ -1,24 +1,22 @@
-# Smart Edge: Sidebar & Gestures
+# Smart Edge: Sidebar & Gestures (MaiBenikage fork)
 
 <p align="center">
   <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="128" height="128" alt="Smart Edge Logo">
 </p>
 
 <p align="center">
-  <b>A highly customizable Android side panel inspired by OriginOS.</b><br>
-  Access your favorite apps, tools, and shortcuts with a single swipe.
+  <b>An Android edge sidebar with apps, tools and gesture shortcuts.</b><br>
+  An actively maintained fork of <a href="https://github.com/Imtiaz-Official/Smart-Edge">Imtiaz-Official/Smart-Edge</a>.
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/f-droid/v/com.imi.smartedge.sidebar.panel?logo=f-droid&logoColor=white" alt="F-Droid">
-  <img src="https://img.shields.io/badge/Platform-Android%208.0%2B-brightgreen.svg" alt="Android 8.0+">
+  <img src="https://img.shields.io/github/v/release/MaiBenikage/Smart-Edge" alt="Latest release">
+  <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-brightgreen.svg" alt="Android 8.0+">
   <img src="https://img.shields.io/badge/Language-Kotlin-blue.svg" alt="Kotlin">
   <img src="https://img.shields.io/badge/License-MIT-orange.svg" alt="License MIT">
-  <img src="https://img.shields.io/badge/Design-Material%203-7b1fa2.svg" alt="Material 3">
 </p>
 
 <p align="center">
-  <a href="https://f-droid.org/en/packages/com.imi.smartedge.sidebar.panel/"><img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" height="80" border="0"></a>
   <a href="https://github.com/MaiBenikage/Smart-Edge/releases/latest"><img src="https://raw.githubusercontent.com/machiav3lli/oandbackupx/master/badge_github.png" alt="Get it on GitHub" height="80" border="0"></a>
 </p>
 
@@ -35,92 +33,148 @@
 
 ---
 
-<h2 align="center">Key Features</h2>
+## Status
 
-*   **Custom UI Themes:** Choose from **OriginOS**, **HyperOS (Glass)**, **Realme UI**, and **Rich UI** styles.
-*   **Glassmorphic Blur:** High-quality real-time background blur with **adjustable intensity** (Optimized for Android 12+).
-*   **Material You:** Material 3 components with static Material You colours and a user-picked accent colour.
-*   **Smart App Picker:** Integrated search and management system to pin your most-used apps.
-*   **Utility Tools:** Built-in tools like **Screenshot** (one-tap) shortcut, Volume and Brightness controls.
-*   **Premium Motion:** Physics-based spring animations with customizable feel (Calm to Instant).
-*   **Edge Gestures:** Responsive edge-swipe triggers with adjustable height, width, and position.
-*   **Icon Customization:** Full support for **Icon Packs** and custom icon shapes (Circle, Squircle, Square).
-*   **Productivity Hub:** Active notifications section.
-*   **Manual Hide:** Select specific apps where the sidebar handle will automatically hide itself.
+- **Version line:** upstream stopped at v1.3.9. This fork carries on from
+  v1.4 and is on **v1.5.x**. See [CHANGELOG.md](CHANGELOG.md) and
+  [Releases](https://github.com/MaiBenikage/Smart-Edge/releases).
+- **Distribution:** signed APKs are published on this repo's GitHub Releases
+  only. The F-Droid listing for this package name is the upstream app, not
+  this fork.
+- **Toolchain:** AGP 8.3.2, Kotlin 1.9.24, Gradle 8.6, compile/target SDK 34,
+  min SDK 26. A bigger toolchain bump is parked (see
+  [docs/DECISIONS.md](docs/DECISIONS.md)).
+- **Languages:** English and Spanish. The app is listed in Android 13+'s
+  per-app language picker (added in this fork).
+- **Verification:** CI runs unit tests, lint and a release build on every
+  push and pull request. Some behaviour can only be checked on a phone and
+  is tracked in [docs/OPEN_CHECKS.md](docs/OPEN_CHECKS.md).
 
----
+### What this fork changed
 
-<h2 align="center">How to Use</h2>
-
-1.  **Install:** Download and install the latest APK.
-2.  **Permissions:** 
-    *   Grant **"Display over other apps"** to allow the panel to float.
-    *   Enable **"Accessibility Service"** for gesture auto-close and system shortcuts.
-    *   Enable **"Notification Access"** for the Productivity Hub.
-3.  **Setup:** Open the app and follow the onboarding guide to activate the service.
-4.  **Gesture:** Swipe from the edge of your screen (where the handle is) to open your new panel!
-
----
-
-<h2 align="center">Customization</h2>
-
-Smart Edge is built to be yours. In the settings, you can adjust:
-*   **Interaction:** Gesture sensitivity, haptic feedback, and scroll memory.
-*   **Animation:** Choose your preferred animation speed (Calm, Balanced, or Snappy).
-*   **Appearance:** Background opacity, corner radius, blur intensity, icon scaling, and grid columns.
-*   **Position:** Move the trigger handle to either the left or right side and adjust its vertical offset.
-
----
-
-<h2 align="center">Requirements</h2>
-
-*   **Android 8.0 (API 26) or higher:** Standard requirement for core functionality.
-*   **Accessibility Service:** Required for core interaction and system shortcuts.
-*   **Shizuku or root (optional):** Powers the high-performance automation engine (privileged system settings and shell). Without it the app falls back to Accessibility-based automation.
-*   **Android 12+:** Recommended for native real-time background blur.
+- **Volume and brightness:** one slide tick is one hardware step (1% on a
+  160-step phone). Volume is set absolutely through Shizuku or root, never
+  with a relative "jump". A floating indicator shows the level.
+- **Handle reliability:** tap and long-press no longer both fire, the notch
+  handle re-gates on rotation, and a slide reversal no longer runs the wrong
+  way.
+- **Text actions (new):** a configurable "process text" menu (copy, share, open a
+  URL template, launch an app, custom intent, upper/lower case).
+- **Automation-only users:** the toggle, boot auto-start and handles work
+  with Shizuku or root alone, and handles come back on their own when the
+  engine starts after a reboot.
+- **Hardening:** the toggle shortcut uses per-shortcut IDs instead of a
+  shared token, custom URL items are validated, and settings import is
+  validated and clamped.
+- **Tooling:** CI, signed tag releases with changelog-driven notes, a
+  changelog check on pull requests, and unit tests for the step, volume,
+  locale and custom-item logic.
 
 ---
 
-<h2 align="center">Technical Details</h2>
+## Features
 
-*   **Kotlin:** Written entirely in Kotlin for safety and performance.
-*   **Spring Physics:** Powered by `androidx.dynamicanimation` for natural, fluid motion.
-*   **Material 3:** Implements the latest Material Design components and styling.
-*   **Clean Architecture:** Separated concerns between Service, Repository, and UI layers.
-*   **Optimized Rendering:** Uses hardware-accelerated layers and LruCache for smooth, lag-free icon loading.
-
----
-
-<h2 align="center">Contributing & Maintenance</h2>
-
-Start with [AGENTS.md](AGENTS.md), which holds the maintainer rules, what is intentional and the release procedure. Then read:
-
-*   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): component map, threading and testing.
-*   [docs/DECISIONS.md](docs/DECISIONS.md): why things are the way they are.
-*   [docs/OPEN_CHECKS.md](docs/OPEN_CHECKS.md): behaviour that still needs confirming on a device.
-*   [docs/RESTRUCTURE.md](docs/RESTRUCTURE.md): the agreed refactor plan.
-
-Every pull request adds a bullet under `### Unreleased` in [CHANGELOG.md](CHANGELOG.md).
-
----
-
-<h2 align="center">License</h2>
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-<h2 align="center">Credits & Acknowledgments</h2>
-
-This project is made possible thanks to the following open-source contributions and inspirations:
-
-*   **[SmartDock (Axel358)](https://github.com/Axel358/SmartDock)**: Conceptual inspiration and desktop-style interactions on Android.
-*   **[Shizuku (RikkaApps)](https://github.com/RikkaApps/Shizuku)**: Privileged-API access (system settings, shell) via Shizuku or root — the optional automation engine.
-*   **[ColorPickerView (skydoves)](https://github.com/skydoves/ColorPickerView)**: Modern and effective color picker for UI customization.
-*   **[Glide](https://github.com/bumptech/glide)**: Efficient media management and image loading framework for Android.
+- **Sidebar:** pinned apps and shortcuts, recent apps (with history size and
+  a clear option), recently-notified apps, drag to reorder, 1 to several
+  columns, remembered scroll position.
+- **Themes:** OriginOS, HyperOS, Realme UI and Rich UI panel styles; light,
+  dark or follow system.
+- **Look:** custom accent colour, panel opacity, corner radius, max height,
+  real-time background blur on Android 12+, icon packs, and icon shapes
+  (circle, squircle, rounded, square).
+- **Tools:**
+  - volume and brightness sliders
+  - screenshot
+  - lock screen
+  - black screen
+  - flashlight
+  - camera
+  - auto-rotation
+  - content picker
+  - power menu
+  - favourite-app slots
+  - Back / Home / Recents / Notifications / Quick Settings / previous app
+- **Handle gestures:** single, double and triple tap, long-press and slide
+  on the edge handle, plus notch-handle taps. Handles can be limited to the
+  home screen, hidden in landscape, or hidden in game mode.
+- **Motion:** spring animations with five feels: Calm, Balanced, Snappy,
+  Instant or Disabled.
+- **Per-app hiding:** pick apps where the handle hides itself.
+- **Quick Settings tile and home-screen shortcut** to toggle the sidebar.
+- **Backup:** export and import all settings as JSON.
 
 ---
 
-<p align="center">
-  Built for the Android Community
-</p>
+## Install and set up
+
+1. Download `app-release.apk` from the
+   [latest release](https://github.com/MaiBenikage/Smart-Edge/releases/latest).
+   If you have the upstream or F-Droid build installed, uninstall it first.
+   They use the same package name but a different signing key, so Android
+   won't update one with the other.
+2. Open the app and follow the setup screen:
+   - **Display over other apps:** required for the sidebar and handles.
+   - **Accessibility service:** required for gestures and system actions.
+     On a sideloaded install, you may first need to allow restricted
+     settings, under Settings → Apps → Smart Edge.
+   - **Notification access:** optional, for the recently-notified apps
+     section.
+   - **Shizuku or root:** optional, for precise volume and brightness,
+     screenshots and other system actions.
+   - **Device admin:** optional, for lock screen.
+3. Swipe or tap the edge handle to open the sidebar.
+
+## Requirements
+
+- Android 8.0 (API 26) or later. Blur needs Android 12+, and the system
+  per-app language picker needs Android 13+.
+- Shizuku or root is optional. Without it, the app falls back to
+  Accessibility, which gives coarser volume steps.
+
+---
+
+## Building
+
+You need JDK 17 and the Android SDK 34.
+
+```bash
+./gradlew :app:testDebugUnitTest                   # unit tests
+./gradlew :app:lintRelease :app:assembleRelease    # lint + release build
+```
+
+Release builds strip all `Log` calls on purpose. Release signing uses CI
+secrets, so a local release build is unsigned.
+
+## Contributing and maintenance
+
+Start with [AGENTS.md](AGENTS.md), which covers the maintainer rules, what is
+intentional and the release procedure. Then read:
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): component map, threading and
+  testing.
+- [docs/DECISIONS.md](docs/DECISIONS.md): why things are the way they are.
+- [docs/OPEN_CHECKS.md](docs/OPEN_CHECKS.md): behaviour still to confirm on a
+  device.
+- [docs/RESTRUCTURE.md](docs/RESTRUCTURE.md): the agreed refactor plan.
+
+Every pull request adds a bullet under `### Unreleased` in
+[CHANGELOG.md](CHANGELOG.md), or carries the `skip-changelog` label.
+
+---
+
+## License
+
+MIT. See [LICENSE](LICENSE). The original app and most of its UI are by
+[Imtiaz-Official](https://github.com/Imtiaz-Official/Smart-Edge).
+
+## Credits
+
+- [Imtiaz-Official/Smart-Edge](https://github.com/Imtiaz-Official/Smart-Edge):
+  the original project this fork is based on.
+- [SmartDock (Axel358)](https://github.com/Axel358/SmartDock): conceptual
+  inspiration.
+- [Shizuku (RikkaApps)](https://github.com/RikkaApps/Shizuku): the optional
+  privileged automation engine.
+- [ColorPickerView (skydoves)](https://github.com/skydoves/ColorPickerView):
+  colour picker.
+- [Glide](https://github.com/bumptech/glide): icon loading.
