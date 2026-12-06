@@ -1,0 +1,35 @@
+name: Docs
+
+# Keeps the docs honest (see docs/README.md and ADR 0014):
+# - the generated tables in docs/api/ must match the Kotlin sources,
+# - relative links and repo paths named in the docs must exist,
+# - ADRs must be numbered without gaps, carry a Status and be indexed.
+# Runs offline: external links are not fetched.
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Generated API docs are current
+        run: python3 scripts/docs/gen_api_docs.py --check
+
+      - name: Links, paths and ADR index
+        run: python3 scripts/docs/check_docs.py

@@ -2,8 +2,8 @@
 
 Agreed order for decomposing the codebase. Each phase lands as its own PR or
 PRs, and each one must leave CI green and the app behaving the same. See
-`docs/DECISIONS.md` (2026-12-05, 2026-12-06) for why tests come before
-splits and packages come last. `docs/SPLIT-SPEC.md` gives the
+ADRs 0012 and 0013 in `docs/adr/` for why tests come before
+splits and packages come last. `docs/specs/split-spec.md` gives the
 file-by-file detail, the execution contexts and the open proposals.
 
 ## Constraints that apply to every phase
@@ -14,7 +14,7 @@ file-by-file detail, the execution contexts and the open proposals.
   shortcuts.
 - `PanelPreferences` keeps one file, `side_panel_prefs`, with the same keys.
   Old backups must still import.
-- Threading rules in `docs/ARCHITECTURE.md` do not change.
+- Threading rules in `docs/architecture/overview.md` do not change.
 - The toolchain stays where it is (M5 is parked).
 
 ## Phase 1 — tooling (no app code changes)
@@ -64,7 +64,7 @@ file-by-file detail, the execution contexts and the open proposals.
 ## Phase 4 — packages (optional)
 
 - Only after phase 3. Frozen components stay in the root package.
-- Group everything else the way the file map in `docs/ARCHITECTURE.md`
+- Group everything else the way the file map in `docs/architecture/overview.md`
   does:
   - `engine`
   - `handle` / `panel`

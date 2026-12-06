@@ -8,11 +8,13 @@ This file is tool-neutral. Put notes about your own machine, VM or agent in
 a gitignored `AGENTS.local.md` (paths, proxies, credentials, commit
 identity). Never commit tokens, token locations or machine paths.
 
-Read first: `docs/ARCHITECTURE.md` (component map),
-`docs/DECISIONS.md` (settled choices; do not re-report them),
-`docs/OPEN_CHECKS.md` (device-only items) and `docs/RESTRUCTURE.md`
-(the agreed refactor plan and its order), with its file-level detail in
-`docs/SPLIT-SPEC.md`.
+Read first: `docs/README.md` (the map). Then, for the area you touch:
+`docs/architecture/overview.md` (component map, threading),
+`docs/adr/` (settled choices; do not re-report them),
+`docs/api/` (frozen interfaces: exported components, intents, backup
+format), `docs/development/open-checks.md` (device-only items) and
+`docs/specs/restructure-plan.md` (the agreed refactor plan and its order),
+with its file-level detail in `docs/specs/split-spec.md`.
 
 ## Do not "fix" these — they are intentional
 
@@ -78,7 +80,8 @@ Read first: `docs/ARCHITECTURE.md` (component map),
 - Lint: `checkReleaseBuilds = true`, `abortOnError = true`, no baseline.
 - Unit tests cover only the pure logic pulled out of Android code. View,
   service and applier behaviour needs a device: add it to
-  `docs/OPEN_CHECKS.md` rather than claiming it works.
+  `docs/development/open-checks.md` rather than claiming it works.
+- Release and CI procedures: `docs/runbooks/`.
 - Workflow files contain `${{ secrets.… }}` refs. Some tools show them as
   `<redacted>`, and writing that text back literally breaks the file.
   After editing a workflow, check that the refs survived, for example with
@@ -108,3 +111,16 @@ Read first: `docs/ARCHITECTURE.md` (component map),
   tick. Don't assume 15 media steps; some phones have 160.
 - Keep docs free of hard counts that rot (file counts, line counts). If a
   count matters, date it.
+
+## Documentation
+
+- Update the affected docs in the same PR as the code. `docs/README.md`
+  maps changes to the docs they touch.
+- ADRs in `docs/adr/` are append-only. A changed decision gets a new
+  numbered ADR, and the old one's `Status` becomes `Superseded by NNNN`.
+  Don't rewrite or delete records.
+- The tables in `docs/api/` are generated. After changing a pref key, an
+  intent constant or a gesture code, run
+  `python3 scripts/docs/gen_api_docs.py` and commit the result. The `docs`
+  CI check fails on stale tables, broken relative links, missing repo paths
+  and ADR numbering gaps.
