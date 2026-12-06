@@ -41,3 +41,4 @@ relative order.
 | [0012](0012-package-split-deferred-not-rejected.md) | Package split deferred, not rejected | 2026-12-05 | Accepted |
 | [0013](0013-restructure-order-tooling-tests-splits-then-packages.md) | Restructure order: tooling, tests, splits, then packages | 2026-12-06 | Accepted |
 | [0014](0014-documentation-layout-adrs-and-generated-references.md) | Documentation layout, ADRs and generated references | 2026-12-06 | Accepted |
+| [0015](0015-adopt-split-spec-proposals-p1-p6.md) | Adopt split-spec proposals P1–P6, staged | 2026-12-06 | Accepted |

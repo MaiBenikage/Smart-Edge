@@ -4,7 +4,7 @@ Agreed order for decomposing the codebase. Each phase lands as its own PR or
 PRs, and each one must leave CI green and the app behaving the same. See
 ADRs 0012 and 0013 in `docs/adr/` for why tests come before
 splits and packages come last. `docs/specs/split-spec.md` gives the
-file-by-file detail, the execution contexts and the open proposals.
+file-by-file detail, the execution contexts and the adopted proposals P1–P6.
 
 ## Constraints that apply to every phase
 
@@ -59,7 +59,18 @@ file-by-file detail, the execution contexts and the open proposals.
   `SharedPreferences`. Export/import stays in one place.
 - `SidePanelView` and `AppPickerPanelView` move edit/drag mode, custom
   items and the sys-info poller into helper classes.
+- Also, per [ADR 0015](../adr/0015-adopt-split-spec-proposals-p1-p6.md): ToolActions
+  delegates to two helpers (P1), the views get more helpers (P2), the
+  facades also cover text actions, tools/favourites and service settings
+  (P3), and each pref's type, default and range are declared once (P6).
 - Target: no file over about 800 lines.
+
+## Phase 3b — remaining large files (same package)
+
+- `AppRepository` splits into icon cache, catalogs, static-shortcut XML
+  parser and migrations (P4).
+- `Extensions.kt` splits by topic (P5).
+- Lands after phase 3 and before phase 4, so packages move finished files.
 
 ## Phase 4 — packages (optional)
 

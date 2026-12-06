@@ -121,7 +121,7 @@ That's about 700 lines.
 
 **Size conflict:** ToolActions as agreed comes to about 1,160 lines
 (screenshot and tools about 380, content picker about 330, black screen
-about 450). That's over the 800-line target. See P1.
+about 450). That's over the 800-line target, so P1 (adopted) splits it.
 
 ### 5.2 PanelPreferences: facades over the same file (as agreed)
 
@@ -161,7 +161,7 @@ Helper classes, same package:
   - the custom-item touch callback
 
 Both views still end up over 800 lines after only these moves (about 1,800
-and 1,550). See P2.
+and 1,550). P2 (adopted) covers the rest.
 
 ## 6. Phase 4: packages (optional, after phase 3)
 
@@ -181,17 +181,19 @@ These are the groups in `docs/architecture/overview.md`. Frozen components stay 
 - Each package is one `git mv` PR, with no edits except package and import
   lines.
 
-## 7. Proposals beyond the agreed plan (not adopted; each needs the maintainer's approval)
+## 7. Proposals beyond the original plan (adopted 2026-12-06, ADR 0015)
 
-| # | Proposal | Why |
-|---|---|---|
-| P1 | ToolActions stays the single entry point but delegates to two helper classes in the same package: ContentPickerHelper and BlackScreenHelper | keeps the agreed name and ownership while meeting the 800-line target |
-| P2 | More helpers to reach 800 lines. SidePanelView: scroll state, the recent/apps split heights (pure, testable), the volume/brightness slider buttons, the tools grid. AppPickerPanelView: the flattened-list builder (pure, testable), the adapter, the notification-strip adapter, the item models | the agreed helpers alone leave both views around 1,550–1,800 lines |
-| P3 | Facades also for text actions, tools/favourites and service settings | otherwise PanelPreferences keeps about 400 lines of unrelated settings |
-| P4 | AppRepository split: icon cache, catalogs, static-shortcut XML parser (Robolectric-testable), migrations | 1,311 lines; not in RESTRUCTURE |
-| P5 | Extensions.kt split by topic: UI, system settings, OEM (MIUIUtils, VivoUtils), media packages, intent safety, dimens | 658 lines of unrelated helpers |
-| P6 | Declare each pref's type, default and range once, so import clamping and defaults share one table | the import ranges currently copy the slider ranges by hand |
+All six were approved on 2026-12-06 and are scheduled in the PR order in section 8.
+See [ADR 0015](../adr/0015-adopt-split-spec-proposals-p1-p6.md).
 
+| # | Proposal | Why | Lands in |
+|---|---|---|---|
+| P1 | ToolActions stays the single entry point but delegates to two helper classes in the same package: ContentPickerHelper and BlackScreenHelper | keeps the agreed name and ownership while meeting the 800-line target | phase 3, step 3 (with ToolActions) |
+| P2 | More helpers to reach 800 lines. SidePanelView: scroll state, the recent/apps split heights (pure, testable), the volume/brightness slider buttons, the tools grid. AppPickerPanelView: the flattened-list builder (pure, testable), the adapter, the notification-strip adapter, the item models | the agreed helpers alone leave both views around 1,550–1,800 lines | phase 3, step 6 (with the view helpers) |
+| P3 | Facades also for text actions, tools/favourites and service settings | otherwise PanelPreferences keeps about 400 lines of unrelated settings | phase 3, step 1 (with the facades) |
+| P4 | AppRepository split: icon cache, catalogs, static-shortcut XML parser (Robolectric-testable), migrations | 1,311 lines; not in RESTRUCTURE | phase 3b, after phase 3 |
+| P5 | Extensions.kt split by topic: UI, system settings, OEM (MIUIUtils, VivoUtils), media packages, intent safety, dimens | 658 lines of unrelated helpers | phase 3b, after phase 3 |
+| P6 | Declare each pref's type, default and range once, so import clamping and defaults share one table | the import ranges currently copy the slider ranges by hand | phase 3, step 1 (right after the facades) |
 
 ## 8. PR order
 
@@ -199,14 +201,22 @@ These are the groups in `docs/architecture/overview.md`. Frozen components stay 
 2. Phase 2: prefs backup tests; repo migration test; the handle state
    machine; the handle policy function; the engine-state function.
 3. Phase 3:
-   1. PanelPreferences facades
+   1. PanelPreferences facades, including the P3 facades (text actions,
+      tools/favourites, service settings); then P6, the single pref
+      definitions table, once the phase 2 backup tests guard import
    2. EngineIndicator
-   3. ToolActions
+   3. ToolActions, delegating to ContentPickerHelper and BlackScreenHelper
+      (P1)
    4. HandleController
    5. PanelController
-   6. the view helpers
-4. Phase 4, optional.
-5. Phase 5 polish, as agreed.
+   6. the view helpers, including the P2 helpers
+4. Phase 3b (same package, before any package moves):
+   1. AppRepository split (P4); its shortcut-XML parser gets a Robolectric
+      test, and the phase 2 migration test must pass unchanged
+   2. Extensions.kt split by topic (P5); `MIUIUtils` and `VivoUtils` keep
+      their names
+5. Phase 4, optional.
+6. Phase 5 polish, as agreed.
 
 **Device check** after the handle state machine, ToolActions,
 HandleController and PanelController:
