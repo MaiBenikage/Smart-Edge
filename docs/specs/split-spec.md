@@ -1,7 +1,7 @@
 # Codebase split specification
 
-This spec details `docs/RESTRUCTURE.md` and `docs/DECISIONS.md`
-(2026-12-06). It doesn't replace them. Where they disagree, they win. It's based on master 64b61b5: about 24,150 lines in
+This spec details `docs/specs/restructure-plan.md` and ADR 0013
+(`docs/adr/`). It doesn't replace them. Where they disagree, they win. It's based on master 64b61b5: about 24,150 lines in
 one package. The phase order and the names come from the agreed plan.
 Anything beyond it is listed in section 7 as a proposal and needs your
 approval.
@@ -40,7 +40,7 @@ approval.
   its shell thread.
 - Ownership stays the same: `iconPreloadScope` stays with the repository,
   and AutomationManager keeps its own scope.
-- `docs/ARCHITECTURE.md` gets this table under "Threading rules". It
+- `docs/architecture/overview.md` gets this table under "Threading rules". It
   replaces the current wording, which names only `serviceScope` and the
   volume executor.
 
@@ -165,7 +165,7 @@ and 1,550). See P2.
 
 ## 6. Phase 4: packages (optional, after phase 3)
 
-These are the ARCHITECTURE.md groups. Frozen components stay in the root.
+These are the groups in `docs/architecture/overview.md`. Frozen components stay in the root.
 
 | Package | Contents |
 |---|---|
@@ -218,7 +218,7 @@ HandleController and PanelController:
 - upgrade over v1.5.9 keeps Accessibility, the tile, device admin, the
   listener and the pinned shortcut
 
-## 9. Done when (from RESTRUCTURE)
+## 9. Done when (from the restructure plan)
 
 - No file is over about 800 lines.
 - Each controller and facade has JVM or Robolectric tests.

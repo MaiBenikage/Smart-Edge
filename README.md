@@ -43,12 +43,12 @@
   this fork.
 - **Toolchain:** AGP 8.3.2, Kotlin 1.9.24, Gradle 8.6, compile/target SDK 34,
   min SDK 26. A bigger toolchain bump is parked (see
-  [docs/DECISIONS.md](docs/DECISIONS.md)).
+  [ADR 0006](docs/adr/0006-m5-toolchain-bump-parked.md)).
 - **Languages:** English and Spanish. The app is listed in Android 13+'s
   per-app language picker (added in this fork).
 - **Verification:** CI runs unit tests, lint and a release build on every
   push and pull request. Some behaviour can only be checked on a phone and
-  is tracked in [docs/OPEN_CHECKS.md](docs/OPEN_CHECKS.md).
+  is tracked in [docs/development/open-checks.md](docs/development/open-checks.md).
 
 ### What this fork changed
 
@@ -150,13 +150,19 @@ secrets, so a local release build is unsigned.
 Start with [AGENTS.md](AGENTS.md), which covers the maintainer rules, what is
 intentional and the release procedure. Then read:
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): component map, threading and
-  testing.
-- [docs/DECISIONS.md](docs/DECISIONS.md): why things are the way they are.
-- [docs/OPEN_CHECKS.md](docs/OPEN_CHECKS.md): behaviour still to confirm on a
-  device.
-- [docs/RESTRUCTURE.md](docs/RESTRUCTURE.md): the agreed refactor plan.
-- [docs/SPLIT-SPEC.md](docs/SPLIT-SPEC.md): the file-by-file split
+- [docs/README.md](docs/README.md): the map of all documentation, and the
+  rules that keep it current.
+- [docs/architecture/](docs/architecture/overview.md): components,
+  threading, data model and module boundaries.
+- [docs/adr/](docs/adr/README.md): numbered decision records; why things are
+  the way they are.
+- [docs/api/](docs/api/README.md): exported components, intents and the
+  settings backup format.
+- [docs/development/](docs/development/README.md): setup, coding standards,
+  debugging, migrations and device checks.
+- [docs/runbooks/](docs/runbooks/README.md): releasing, CI failures and
+  recovering from a bad release.
+- [docs/specs/](docs/specs/README.md): the restructure plan and split
   specification.
 
 Every pull request adds a bullet under `### Unreleased` in

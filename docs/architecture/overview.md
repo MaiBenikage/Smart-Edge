@@ -1,12 +1,15 @@
 # Smart-Edge architecture
 
+See also [diagrams.md](diagrams.md), [data-model.md](data-model.md) and
+[module-boundaries.md](module-boundaries.md).
+
 > Status as of v1.5.9 (2026-12-05): all Kotlin sources live in one flat
 > package, `com.imi.smartedge.sidebar.panel`. There is no `ui/` / `service/` /
 > `data/` split. The package split was deliberately deferred (see
-> `docs/DECISIONS.md`, 2026-12-05 and 2026-12-06), because the file-level
+> ADRs [0012](../adr/0012-package-split-deferred-not-rejected.md) and [0013](../adr/0013-restructure-order-tooling-tests-splits-then-packages.md)), because the file-level
 > decomposition of the big classes is what would help, not the directories.
-> The agreed order is in `docs/RESTRUCTURE.md`; the file-level detail is in
-> `docs/SPLIT-SPEC.md`. Line counts below are
+> The agreed order is in `docs/specs/restructure-plan.md`; the file-level detail is in
+> `docs/specs/split-spec.md`. Line counts below are
 > approximate as of that date.
 
 ## Entry points
@@ -52,7 +55,7 @@ This is the file most likely to need splitting: handle, panel and tool
 logic share its mutable state. Gesture handling is not here; it lives in the
 handle views. The planned split is HandleController, PanelController,
 ToolActions and EngineIndicator, behind this service as a lifecycle shell.
-See `docs/RESTRUCTURE.md` phase 3.
+See `docs/specs/restructure-plan.md` phase 3.
 
 ## Handles and gestures
 
@@ -128,7 +131,7 @@ See `docs/RESTRUCTURE.md` phase 3.
 - Brightness: `PercentStepAccumulator` (1% per tick) +
   `BlackScreenBrightnessController`; brightness writes go through
   `screen_brightness_float` (device-only verification pending, see
-  `docs/OPEN_CHECKS.md`).
+  `docs/development/open-checks.md`).
 
 ## Locale
 
@@ -189,7 +192,7 @@ See `docs/RESTRUCTURE.md` phase 3.
   tool-visibility mapping). No `androidTest` — no instrumented or UI tests.
 - Nothing tests `AppRepository`, prefs import/export flows, gestures in the
   views, or the services. That is the known gap: changes there are verified
-  by CI build + on-device checks (see `docs/OPEN_CHECKS.md`).
+  by CI build + on-device checks (see `docs/development/open-checks.md`).
 - CI is the build/test verification: the test job runs the unit tests and a
   release-check job; lint runs with `abortOnError = true`.
 
