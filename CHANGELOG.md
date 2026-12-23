@@ -7,6 +7,7 @@
 ---
 
 ### Unreleased
+- **fix(audit-5)**: Fifth-audit fixes (1 Medium, 3 Low): a forced engine refresh (Shizuku permission grant, binder received) is no longer dropped while an earlier probe is still running, so the grant callback reads the fresh engine state (it waits up to 20 s for the running probe, then probes again); a custom item whose content starts with an uppercase `INTENT:` is now rejected on save instead of being saved and never launching (`http://` and `https://` stay case-insensitive); `NotificationTrackingService` now notifies listeners when it is destroyed, so the sidebar drops stale notification apps; and a gesture that starts the panel service no longer risks an uncaught exception when the system refuses the background start.
 - **docs**: Documentation reorganised into `docs/adr/` (the 13 old decision records as numbered, append-only ADRs, plus ADR 0014 for this layout), `docs/architecture/` (overview, data model, module boundaries, Mermaid diagrams), `docs/api/` (exported components, intents and gesture codes, the settings backup format), `docs/development/` (setup, coding standards, debugging, migration guide, device checks), `docs/runbooks/` (release, CI failures, bad-release recovery) and `docs/specs/`. The `docs/api/` tables are generated from the code by `scripts/docs/gen_api_docs.py`. A new `Docs` CI check fails on stale generated tables, broken relative links, missing repo paths and ADR numbering gaps. Added a PR template with a docs checklist.
 - **docs**: Added `docs/SPLIT-SPEC.md`, the file-by-file specification for the agreed restructure: test seams before splits, the four `FloatingPanelService` parts, the preference facades, packages by the ARCHITECTURE groups, and six proposals still awaiting approval. `docs/ARCHITECTURE.md` now lists all eight execution contexts (not only `serviceScope` and the volume executor) and restores `MIUIUtils`/`VivoUtils`, which live in `Extensions.kt`.
 - **docs**: The README now describes this fork as it is: its status, version line, GitHub-only distribution, what the fork changed, the real feature list, signing-key install notes and build commands. The upstream F-Droid badge and the inaccurate "clean architecture" claim are gone.
@@ -206,4 +207,4 @@
 - **feat**: overhaul settings UI with Material 3 components and optimized layouts.
 - **feat**: migrate screenshot tool to native system action via AccessibilityService.
 - **feat(project)**: Initial V1 implementation of OriginOS-inspired Side Panel.
-- **feat(project)**: Initial project scaffold — Gradle KTS, version catalog, AndroidManifest.
+- **feat**: Initial project scaffold — Gradle KTS, version catalog, AndroidManifest.
