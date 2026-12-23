@@ -207,4 +207,4 @@
 - **feat**: overhaul settings UI with Material 3 components and optimized layouts.
 - **feat**: migrate screenshot tool to native system action via AccessibilityService.
 - **feat(project)**: Initial V1 implementation of OriginOS-inspired Side Panel.
-- **feat**: Initial project scaffold — Gradle KTS, version catalog, AndroidManifest.
+- **feat(project)**: Initial project scaffold — Gradle KTS, version catalog, AndroidManifest.
