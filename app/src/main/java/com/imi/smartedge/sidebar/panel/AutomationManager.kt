@@ -120,6 +120,7 @@ object AutomationManager {
     // e.g. after a Shizuku permission grant), and never run two probes
     // at once.
     private const val REFRESH_THROTTLE_MS = 5_000L
+    private const val FORCED_REFRESH_MAX_WAIT_MS = 20_000L
     @Volatile
     private var lastRefreshAtMs: Long = 0L
     private val refreshInFlight = AtomicBoolean(false)
@@ -202,7 +203,21 @@ object AutomationManager {
                     _engineState.value != EngineState.UNKNOWN
                 ) return@launch
             }
-            if (!refreshInFlight.compareAndSet(false, true)) return@launch
+            if (!refreshInFlight.compareAndSet(false, true)) {
+                // A forced refresh (Shizuku grant, binder received) reports
+                // a real state change, so it must not be dropped just
+                // because a probe that started earlier is still running:
+                // that probe may have read the pre-change state. Wait for
+                // it to finish, then probe again. Non-forced calls keep the
+                // single-flight no-op.
+                if (!force) return@launch
+                var waitedMs = 0L
+                while (!refreshInFlight.compareAndSet(false, true)) {
+                    if (waitedMs >= FORCED_REFRESH_MAX_WAIT_MS) return@launch
+                    kotlinx.coroutines.delay(50)
+                    waitedMs += 50
+                }
+            }
             try {
                 lastRefreshAtMs = android.os.SystemClock.uptimeMillis()
             // Audit L3: compareAndSet returns true exactly once across all racing
