@@ -203,13 +203,23 @@ class IconPackPickerDialog : BottomSheetDialogFragment() {
             // as a fallback for when the pack is uninstalled.
             panelPrefs.iconPackLabel = if (item.packageName == "none") "" else item.label
 
-            val intent = Intent(ctx, FloatingPanelService::class.java).apply {
-                action = FloatingPanelService.ACTION_REFRESH
-            }
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                ctx.startForegroundService(intent)
-            } else {
-                ctx.startService(intent)
+            // Only poke the overlay when it is enabled: starting it
+            // while the user has it off would raise a foreground
+            // service that should not run. A start the system refuses
+            // must not crash the picker either.
+            if (panelPrefs.serviceEnabled) {
+                val intent = Intent(ctx, FloatingPanelService::class.java).apply {
+                    action = FloatingPanelService.ACTION_REFRESH
+                }
+                try {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        ctx.startForegroundService(intent)
+                    } else {
+                        ctx.startService(intent)
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.w(TAG, "Could not refresh the overlay service", e)
+                }
             }
             parentFragmentManager.setFragmentResult(REQUEST_KEY, android.os.Bundle.EMPTY)
             dismiss()

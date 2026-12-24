@@ -97,19 +97,21 @@ class IsValidCustomTest {
         assertFalse(isValid("Blank", "   \n   "))
     }
 
-    @Test fun `uppercase INTENT scheme is accepted on a Turkish locale`() {
-        // The old code used locale-sensitive lowercase(): in a Turkish
-        // locale "INTENT:..." lowercases to "ıntent:...", which matches
-        // no allowlisted scheme and wrongly rejects a valid URI. The
-        // production check uses Locale.ROOT, so it must accept it here.
+    @Test fun `lowercase intent and uppercase https are accepted on a Turkish locale`() {
+        // Locale-sensitive lowercase() would turn "HTTPS" into "https" with a
+        // dotless i; the check uses Locale.ROOT, so it must still accept it.
         val previous = java.util.Locale.getDefault()
         try {
             java.util.Locale.setDefault(java.util.Locale("tr", "TR"))
-            assertTrue(isValid("Maps", "INTENT:#Intent;component=com.example/.Main;end"))
+            assertTrue(isValid("Maps", "intent:#Intent;component=com.example/.Main;end"))
             assertTrue(isValid("Search", "HTTPS://EXAMPLE.COM"))
         } finally {
             java.util.Locale.setDefault(previous)
         }
+    }
+
+    @Test fun `uppercase INTENT scheme is rejected because it can never launch`() {
+        assertFalse(isValid("Maps", "INTENT:#Intent;component=com.example/.Main;end"))
     }
 
     @Test fun `blank title is rejected`() {

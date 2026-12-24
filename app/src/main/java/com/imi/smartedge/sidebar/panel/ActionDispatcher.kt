@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.util.Log
 import java.util.concurrent.Executors
 
 object ActionDispatcher {
@@ -62,7 +63,14 @@ object ActionDispatcher {
             this.action = action
             extras?.invoke(this)
         }
-        context.startService(intent)
+        // startService can throw (e.g. IllegalStateException when the app is
+        // in the background with start restrictions); never let that escape
+        // into the touch/gesture handler that called us.
+        try {
+            context.startService(intent)
+        } catch (e: Exception) {
+            Log.w("ActionDispatcher", "Could not start panel service for $action", e)
+        }
     }
 
     private fun executeSystemAction(context: Context, panelPrefs: PanelPreferences, accAction: String) {

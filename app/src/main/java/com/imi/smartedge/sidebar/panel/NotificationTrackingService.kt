@@ -94,7 +94,14 @@ class NotificationTrackingService : NotificationListenerService() {
         // own listener on destroy; clearing the set here would silently
         // drop their registrations across a service rebind, and
         // onListenerConnected would then notify nobody.
-        notificationPackages = emptySet()
+        // Notify too (like onListenerDisconnected): otherwise listeners keep
+        // showing notification apps that are no longer tracked.
+        if (notificationPackages.isNotEmpty()) {
+            notificationPackages = emptySet()
+            notifyListeners()
+        } else {
+            notificationPackages = emptySet()
+        }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {

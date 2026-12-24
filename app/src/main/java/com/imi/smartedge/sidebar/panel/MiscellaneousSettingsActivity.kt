@@ -164,12 +164,20 @@ class MiscellaneousSettingsActivity : AppCompatActivity() {
                         startService(Intent(this, FloatingPanelService::class.java).apply {
                             action = FloatingPanelService.ACTION_STOP_RUNTIME
                         })
+                        // appContext: the activity is cleared by the restart
+                        // below, so the delayed start must not depend on it.
+                        // A refused start is logged, not a crash.
+                        val appContext = applicationContext
                         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                            val start = Intent(this, FloatingPanelService::class.java)
-                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                                startForegroundService(start)
-                            } else {
-                                startService(start)
+                            try {
+                                val start = Intent(appContext, FloatingPanelService::class.java)
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                    appContext.startForegroundService(start)
+                                } else {
+                                    appContext.startService(start)
+                                }
+                            } catch (e: Exception) {
+                                android.util.Log.w("MiscSettings", "Could not restart the overlay service", e)
                             }
                         }, 500)
                     }
