@@ -1599,12 +1599,16 @@ class FloatingPanelService : Service() {
         // down serviceScope so its inflight icon loads cannot race the cancel.
         // Guarded because `repository` is `lateinit` and may not have been
         // initialized yet if onCreate threw before reaching the assignment.
-        if (::repository.isInitialized) repository.clear()
+        if (::repository.isInitialized) {
+            // The repository is a process-wide singleton: drop the callback that
+            // captures this service so the destroyed service can be collected.
+            repository.onLabelsBackfilled = null
+            repository.clear()
+        }
         serviceScope.cancel()
-        try {
-            unregisterReceiver(systemDialogsReceiver)
-            unregisterReceiver(packageReceiver)
-        } catch (e: Exception) {}
+        // One try per receiver so a failed first call cannot skip the second.
+        try { unregisterReceiver(systemDialogsReceiver) } catch (e: Exception) {}
+        try { unregisterReceiver(packageReceiver) } catch (e: Exception) {}
         removeView(edgeHandleView)
         removeView(notchHandleView)
         removeView(rootLayout)
