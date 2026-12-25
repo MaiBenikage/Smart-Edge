@@ -1,0 +1,85 @@
+name: Apply patch
+
+on:
+  push:
+    branches:
+      - 'patch/**'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: apply-patch-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the patch branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # Optional: add a PATCH_TOKEN secret (a fine-grained token with
+          # Contents and Pull requests write) so CI runs on the resulting PR.
+          token: ${{ secrets.PATCH_TOKEN || github.token }}
+
+      - name: Apply patches/*.patch
+        id: apply
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(patches/*.patch)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No patches to apply."
+            echo "applied=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Refuse anything that touches workflows.
+          for f in "${files[@]}"; do
+            if grep -Eq '^(\+\+\+|---) [ab]/\.github/' "$f"; then
+              echo "::error::$f touches .github/, refusing."
+              exit 1
+            fi
+          done
+
+          # Dry run first, then apply for real.
+          for f in "${files[@]}"; do
+            echo "Checking $f"
+            git apply --check --whitespace=nowarn "$f"
+          done
+          for f in "${files[@]}"; do
+            echo "Applying $f"
+            git apply --whitespace=nowarn "$f"
+          done
+
+          git rm -q -- "${files[@]}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore(patch): apply ${#files[@]} patch file(s) from $BRANCH"
+          git push origin "HEAD:refs/heads/$BRANCH"
+          echo "applied=true" >> "$GITHUB_OUTPUT"
+
+      - name: Open a pull request into master
+        if: steps.apply.outputs.applied == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PATCH_TOKEN || github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          existing=$(gh pr list --head "$BRANCH" --base master --state open --json number --jq 'length')
+          if [ "$existing" != "0" ]; then
+            echo "A PR for $BRANCH is already open."
+            exit 0
+          fi
+          gh pr create \
+            --base master \
+            --head "$BRANCH" \
+            --title "fix: apply patch from $BRANCH" \
+            --body "Created automatically from patches/*.patch on $BRANCH. Review the diff and the changelog bullet before merging."
+          
