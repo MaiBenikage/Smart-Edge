@@ -1,0 +1,41 @@
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/AppRepository.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/AppRepository.kt
+index 2b70a28..1e9233b 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/AppRepository.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/AppRepository.kt
+@@ -942,6 +942,11 @@ class AppRepository(context: Context) {
+                                 icData = parser.getAttributeValue(ANDROID_NS, "data")
+                                 icTargetPackage = parser.getAttributeValue(ANDROID_NS, "targetPackage")
+                                 icTargetClass = parser.getAttributeValue(ANDROID_NS, "targetClass")
++                                // A shortcut may hold several <intent> elements: start
++                                // each with empty extras/categories so they don't leak
++                                // from the previous one.
++                                icExtras.clear()
++                                icCategories.clear()
+                             }
+                             // <extra android:name/value> and <categories
+                             // android:name> children of <intent>: without
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/FloatingPanelService.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/FloatingPanelService.kt
+index 3fb635d..af3a89c 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/FloatingPanelService.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/FloatingPanelService.kt
+@@ -1419,13 +1419,19 @@ class FloatingPanelService : Service() {
+             showIndicator(getString(R.string.indicator_black_screen_on))
+         } catch (e: Exception) {
+             Log.e(TAG, "Failed to activate black screen", e)
++            // Undo whatever was applied before the failure (brightness,
++            // screen-off timeout, wake lock, persisted session).
++            deactivateBlackScreen()
+             showIndicator(getString(R.string.toast_black_screen_failed))
+         }
+     }
+ 
+     private fun deactivateBlackScreen() {
+         // Idempotent: Back DOWN/UP both return true; only the first real exit should run.
+-        if (blackScreenOverlay == null && blackScreenWakeLock == null) return
++        // A persisted session counts too: a start that failed after dimming
++        // but before the overlay or wake lock existed must still be undone.
++        if (blackScreenOverlay == null && blackScreenWakeLock == null &&
++            !blackScreenSessionPrefs().getBoolean("active", false)) return
+         try {
+             // 1. FIRST: exit immersive mode — restore status & navigation bars
+             blackScreenOverlay?.let { overlay ->
