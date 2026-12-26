@@ -74,13 +74,17 @@ jobs:
           TAG_INPUT: ${{ inputs.tag }}
         run: |
           if [ -n "$TAG_INPUT" ]; then
-            if ! [[ "$TAG_INPUT" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "::error::Invalid tag '$TAG_INPUT' - expected a version tag like v1.5.4."
-              exit 1
-            fi
             TAG="$TAG_INPUT"
           else
             TAG="${GITHUB_REF#refs/tags/}"
+          fi
+          # Validate the tag on BOTH paths. A pushed tag name can contain
+          # shell metacharacters ($, parentheses, backticks) that git allows
+          # in ref names, and later steps use the tag, so reject anything
+          # but a plain version tag here.
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid tag '$TAG' - expected a version tag like v1.5.4."
+            exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
@@ -92,8 +96,9 @@ jobs:
       # built — a bad tag should never reach that far. This step only
       # gates; Extract Changelog still runs below to produce the notes.
       - name: Check changelog has a section for the tag
+        env:
+          TAG_NAME: ${{ steps.tag.outputs.tag }}
         run: |
-          TAG_NAME="${{ steps.tag.outputs.tag }}"
           # Same section extraction as Extract Changelog: the section
           # under a header line, up to the next '###' header or '---'
           # separator. Matches the header exactly, or the header
@@ -148,12 +153,15 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Release APK
-        run: ./gradlew assembleRelease -PversionName="${{ steps.tag.outputs.version }}"
+        env:
+          VERSION_NAME: ${{ steps.tag.outputs.version }}
+        run: ./gradlew assembleRelease -PversionName="$VERSION_NAME"
 
       - name: Extract Changelog
         id: changelog
+        env:
+          TAG_NAME: ${{ steps.tag.outputs.tag }}
         run: |
-          TAG_NAME="${{ steps.tag.outputs.tag }}"
           # Extract the section under a header line, up to the next '###'
           # header or '---' separator. Matches the header exactly, or the
           # header followed by " (" (for a " (Latest)" suffix) — index()
