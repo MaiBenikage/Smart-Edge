@@ -942,6 +942,11 @@ class AppRepository(context: Context) {
                                 icData = parser.getAttributeValue(ANDROID_NS, "data")
                                 icTargetPackage = parser.getAttributeValue(ANDROID_NS, "targetPackage")
                                 icTargetClass = parser.getAttributeValue(ANDROID_NS, "targetClass")
+                                // A shortcut may hold several <intent> elements: start
+                                // each with empty extras/categories so they don't leak
+                                // from the previous one.
+                                icExtras.clear()
+                                icCategories.clear()
                             }
                             // <extra android:name/value> and <categories
                             // android:name> children of <intent>: without
