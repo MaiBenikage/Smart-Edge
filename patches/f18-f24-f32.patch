@@ -1,0 +1,233 @@
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/ActionDispatcher.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/ActionDispatcher.kt
+index 429939c..5ed4543 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/ActionDispatcher.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/ActionDispatcher.kt
+@@ -73,6 +73,16 @@ object ActionDispatcher {
+         }
+     }
+ 
++    /**
++     * Runs a system action (power menu, one-handed mode, back, home...) with
++     * the same routing as the gestures: Shizuku/root first when enabled, then
++     * Accessibility. Shared with the sidebar's pinned rows and dashboard
++     * buttons so they all behave the same without Accessibility.
++     */
++    fun runSystemAction(context: Context, panelPrefs: PanelPreferences, accAction: String) {
++        executeSystemAction(context, panelPrefs, accAction)
++    }
++
+     private fun executeSystemAction(context: Context, panelPrefs: PanelPreferences, accAction: String) {
+         // Audit U-High: do not block the touch dispatcher / main thread on
+         // Shizuku / su shell `waitFor()`. The previous inline code called
+@@ -95,11 +105,26 @@ object ActionDispatcher {
+                     PanelAccessibilityService.ACTION_LOCK_SCREEN -> AutomationManager.performLockScreen()
+                     PanelAccessibilityService.ACTION_SHOW_POWER_MENU -> AutomationManager.performPowerMenu()
+                     PanelAccessibilityService.ACTION_PREVIOUS_APP -> AutomationManager.performPreviousApp()
++                    PanelAccessibilityService.ACTION_ONE_HANDED -> AutomationManager.performOneHanded()
+                     else -> false
+                 }
+                 if (success) return@execute
+             }
+ 
++            // One-Handed Mode can only be started through the shell route
++            // above: Accessibility has no global action for it. Tell the user
++            // when it could not be started instead of doing nothing.
++            if (accAction == PanelAccessibilityService.ACTION_ONE_HANDED) {
++                android.os.Handler(android.os.Looper.getMainLooper()).post {
++                    android.widget.Toast.makeText(
++                        context.applicationContext,
++                        context.getString(R.string.one_handed_not_supported),
++                        android.widget.Toast.LENGTH_SHORT
++                    ).show()
++                }
++                return@execute
++            }
++
+             // Accessibility is the last resort here (automation already
+             // failed or is unavailable): only dispatch to it when it is
+             // actually enabled — otherwise startService creates a plain,
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/AppRepository.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/AppRepository.kt
+index 1e9233b..ccd10f4 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/AppRepository.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/AppRepository.kt
+@@ -1142,8 +1142,9 @@ class AppRepository(context: Context) {
+      * Guarded by [PanelPreferences.shortcutPinsMigrated] (following the
+      * toolsFolderMigrated pattern) plus the in-process
+      * [shortcutPinsMigrationAttempted], so re-running it is a no-op; the
+-     * flag is set even on failure, so a failing scan does not re-run an
+-     * expensive full shortcut scan on every panel open. Runs once, on the
++     * flag is set only after a successful run (or when there is nothing to
++     * migrate); a failure is retried on the next process start, never more
++     * than once per process. Runs once, on the
+      * first getPanelApps() after the upgrade, on Dispatchers.IO.
+      */
+     private suspend fun migrateShortcutPinsIfNeeded() {
+@@ -1152,12 +1153,18 @@ class AppRepository(context: Context) {
+         try {
+             val stored = panelPrefs.getPanelApps()
+             val intentPins = stored.filter { it.startsWith("intent:") }
+-            if (intentPins.isEmpty()) return
++            if (intentPins.isEmpty()) {
++                panelPrefs.shortcutPinsMigrated = true // nothing to migrate
++                return
++            }
+             // Canonical URIs the parser produces today. Live shortcuts
+             // (LauncherApps) never went through the XML parser, so their
+             // URIs never changed — an exact match is skipped below and
+             // only genuinely-changed static URIs are rewritten.
+             val current = getShortcutsByPackage().flatMap { it.items }
++            // An empty scan may be a transient failure: leave the flag unset so
++            // the next process start retries (the in-process guard above stops
++            // a re-scan on every panel open).
+             if (current.isEmpty()) return
+             val rewrites = mutableMapOf<String, String>() // old URI -> canonical URI
+             for (oldUri in intentPins) {
+@@ -1180,7 +1187,10 @@ class AppRepository(context: Context) {
+                     matches.single().intentUri?.let { rewrites[oldUri] = it }
+                 }
+             }
+-            if (rewrites.isEmpty()) return
++            if (rewrites.isEmpty()) {
++                panelPrefs.shortcutPinsMigrated = true // scan worked, nothing changed
++                return
++            }
+             // Read the labels BEFORE setPanelApps: it prunes labels of ids
+             // no longer pinned, so reading after the rewrite would find
+             // the old keys already gone and carry nothing over.
+@@ -1195,10 +1205,10 @@ class AppRepository(context: Context) {
+                 labels[old]?.let { new to it }
+             }.toMap()
+             if (carried.isNotEmpty()) panelPrefs.setPanelItemLabels(carried)
++            panelPrefs.shortcutPinsMigrated = true
+         } catch (e: Exception) {
++            // Flag stays unset: retried on the next process start.
+             Log.w(TAG, "shortcut pin migration failed", e)
+-        } finally {
+-            panelPrefs.shortcutPinsMigrated = true
+         }
+     }
+ 
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/AutomationManager.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/AutomationManager.kt
+index 17e87bf..701383f 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/AutomationManager.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/AutomationManager.kt
+@@ -610,6 +610,16 @@ object AutomationManager {
+     // a normal short POWER press (screen off) instead of the power menu.
+     fun performPowerMenu() = execute("input keyevent --longpress 26") // Long press power for menu
+ 
++    // One-Handed Mode has no public API or global action. The feature is
++    // driven by two hidden Settings.Secure keys: the toggle must be enabled,
++    // then "activated" starts the mode (the system resets it when it exits).
++    // Behaviour varies by Android version and OEM, so a false result means
++    // "not supported here", not an error.
++    fun performOneHanded(): Boolean {
++        if (!execute("settings put secure one_handed_mode_enabled 1")) return false
++        return execute("settings put secure one_handed_mode_activated 1")
++    }
++
+     // KEYCODE_SLEEP (223) turns the screen off without toggling: keyevent
+     // 26 (POWER) would wake the screen if it is already off.
+     fun performLockScreen(): Boolean = execute("input keyevent 223")
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelAppsAdapter.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelAppsAdapter.kt
+index 9bede2e..259621f 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelAppsAdapter.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelAppsAdapter.kt
+@@ -355,11 +355,16 @@ class PanelAppsAdapter(
+                         android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                         android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                     )
++                    var launched = true
+                     try {
+                         if (app.type == AppInfo.Type.SHORTCUT &&
+                             (app.packageName == "smartedge.shortcut.one_hand" ||
+                              app.packageName == "smartedge.shortcut.reboot")) {
+-                            context.startService(launchIntent)
++                            // Same routing as the gestures (Shizuku/root, then
++                            // Accessibility only when enabled).
++                            ActionDispatcher.runSystemAction(
++                                context, panelPrefs, launchIntent.action.orEmpty()
++                            )
+                         } else if (app.type == AppInfo.Type.SHORTCUT &&
+                             context.tryLaunchShortcut(app.packageName, app.activityName)) {
+                             // Launched via LauncherApps — nothing more to do.
+@@ -368,7 +373,16 @@ class PanelAppsAdapter(
+                         }
+                     } catch (e: Exception) {
+                         Log.e("PanelAppsAdapter", "Failed to launch app", e)
++                        launched = false
++                        android.widget.Toast.makeText(
++                            context,
++                            context.getString(R.string.toast_launch_failed),
++                            android.widget.Toast.LENGTH_SHORT
++                        ).show()
+                     }
++                    // A failed start must not close the panel or count as a
++                    // launch in Recents.
++                    if (!launched) return@setOnClickListener
+                     // Record for the sidebar "Recent" section (real apps only;
+                     // tools / custom rows / internal shortcuts are excluded).
+                     // The accessibility-service foreground tracker also records
+@@ -385,6 +399,14 @@ class PanelAppsAdapter(
+                     }
+                     // Close panel AFTER initiating launch
+                     onAppLaunched()
++                } else if (app.type != AppInfo.Type.CUSTOM) {
++                    // No launch intent (disabled or uninstalled app). Custom
++                    // rows already showed their own "blocked" toast above.
++                    android.widget.Toast.makeText(
++                        context,
++                        context.getString(R.string.toast_launch_failed),
++                        android.widget.Toast.LENGTH_SHORT
++                    ).show()
+                 }
+             }
+ 
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/SidePanelView.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/SidePanelView.kt
+index be16e42..17d22c8 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/SidePanelView.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/SidePanelView.kt
+@@ -557,15 +557,11 @@ class SidePanelView @JvmOverloads constructor(
+             }
+             SpringAnimator.scalePulse(it)
+ 
+-            if (panelPrefs.useAutomationForGestures && AutomationManager.isAutomationPossible()) {
+-                AutomationManager.performPowerMenu()
+-            } else {
+-                // Trigger System Power Menu via Accessibility Service
+-                val intent = Intent(context, PanelAccessibilityService::class.java).apply {
+-                    action = PanelAccessibilityService.ACTION_SHOW_POWER_MENU
+-                }
+-                context.startService(intent)
+-            }
++            // Same routing as the gesture and the pinned row: Shizuku/root
++            // first, Accessibility only when it is actually enabled.
++            ActionDispatcher.runSystemAction(
++                context, panelPrefs, PanelAccessibilityService.ACTION_SHOW_POWER_MENU
++            )
+             onClose?.invoke()
+         }
+ 
+diff --git a/app/src/main/res/values-es/strings.xml b/app/src/main/res/values-es/strings.xml
+index 6581d39..a1ca0db 100644
+--- a/app/src/main/res/values-es/strings.xml
++++ b/app/src/main/res/values-es/strings.xml
+@@ -253,6 +253,7 @@
+     <string name="btn_fix">CORREGIR</string>
+ 
+     <string name="toast_shortcut_sent">Solicitud enviada. Revisa tu pantalla de inicio.</string>
++    <string name="toast_launch_failed">No se pudo abrir este elemento</string>
+     <string name="toast_launcher_no_shortcut">El lanzador no admite accesos directos</string>
+     <string name="toast_shortcut_added">Acceso directo añadido</string>
+     <string name="label_toggle_sidebar">Alternar Barra Lateral</string>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 7bd76e9..01c2d55 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -254,6 +254,7 @@
+     <string name="btn_fix">FIX</string>
+ 
+     <string name="toast_shortcut_sent">Shortcut request sent. Please check your home screen.</string>
++    <string name="toast_launch_failed">Could not open this item</string>
+     <string name="toast_launcher_no_shortcut">Launcher does not support pinned shortcuts</string>
+     <string name="toast_shortcut_added">Shortcut added to home screen</string>
+     <string name="label_toggle_sidebar">Toggle Sidebar</string>
