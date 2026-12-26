@@ -1419,13 +1419,19 @@ class FloatingPanelService : Service() {
             showIndicator(getString(R.string.indicator_black_screen_on))
         } catch (e: Exception) {
             Log.e(TAG, "Failed to activate black screen", e)
+            // Undo whatever was applied before the failure (brightness,
+            // screen-off timeout, wake lock, persisted session).
+            deactivateBlackScreen()
             showIndicator(getString(R.string.toast_black_screen_failed))
         }
     }
 
     private fun deactivateBlackScreen() {
         // Idempotent: Back DOWN/UP both return true; only the first real exit should run.
-        if (blackScreenOverlay == null && blackScreenWakeLock == null) return
+        // A persisted session counts too: a start that failed after dimming
+        // but before the overlay or wake lock existed must still be undone.
+        if (blackScreenOverlay == null && blackScreenWakeLock == null &&
+            !blackScreenSessionPrefs().getBoolean("active", false)) return
         try {
             // 1. FIRST: exit immersive mode — restore status & navigation bars
             blackScreenOverlay?.let { overlay ->
