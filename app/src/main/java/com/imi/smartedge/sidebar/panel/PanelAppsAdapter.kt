@@ -355,11 +355,16 @@ class PanelAppsAdapter(
                         android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
                         android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
                     )
+                    var launched = true
                     try {
                         if (app.type == AppInfo.Type.SHORTCUT &&
                             (app.packageName == "smartedge.shortcut.one_hand" ||
                              app.packageName == "smartedge.shortcut.reboot")) {
-                            context.startService(launchIntent)
+                            // Same routing as the gestures (Shizuku/root, then
+                            // Accessibility only when enabled).
+                            ActionDispatcher.runSystemAction(
+                                context, panelPrefs, launchIntent.action.orEmpty()
+                            )
                         } else if (app.type == AppInfo.Type.SHORTCUT &&
                             context.tryLaunchShortcut(app.packageName, app.activityName)) {
                             // Launched via LauncherApps — nothing more to do.
@@ -368,7 +373,16 @@ class PanelAppsAdapter(
                         }
                     } catch (e: Exception) {
                         Log.e("PanelAppsAdapter", "Failed to launch app", e)
+                        launched = false
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(R.string.toast_launch_failed),
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
                     }
+                    // A failed start must not close the panel or count as a
+                    // launch in Recents.
+                    if (!launched) return@setOnClickListener
                     // Record for the sidebar "Recent" section (real apps only;
                     // tools / custom rows / internal shortcuts are excluded).
                     // The accessibility-service foreground tracker also records
@@ -385,6 +399,14 @@ class PanelAppsAdapter(
                     }
                     // Close panel AFTER initiating launch
                     onAppLaunched()
+                } else if (app.type != AppInfo.Type.CUSTOM) {
+                    // No launch intent (disabled or uninstalled app). Custom
+                    // rows already showed their own "blocked" toast above.
+                    android.widget.Toast.makeText(
+                        context,
+                        context.getString(R.string.toast_launch_failed),
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
 
