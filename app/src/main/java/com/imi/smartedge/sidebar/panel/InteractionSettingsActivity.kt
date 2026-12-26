@@ -305,10 +305,10 @@ class InteractionSettingsActivity : AppCompatActivity() {
                 .setTitle(R.string.notch_tap_gestures)
                 .setItems(mainOptions) { _, which ->
                     when (which) {
-                        0 -> showActionPicker(getString(R.string.notch_single_tap), panelPrefs.notchTapAction, PanelPreferences.KEY_NOTCH_TAP_ACTION) { panelPrefs.notchTapAction = it }
-                        1 -> showActionPicker(getString(R.string.notch_double_tap), panelPrefs.notchDoubleTapAction, PanelPreferences.KEY_NOTCH_DOUBLE_TAP_ACTION) { panelPrefs.notchDoubleTapAction = it }
-                        2 -> showActionPicker(getString(R.string.notch_triple_tap), panelPrefs.notchTripleTapAction, PanelPreferences.KEY_NOTCH_TRIPLE_TAP_ACTION) { panelPrefs.notchTripleTapAction = it }
-                        3 -> showActionPicker(getString(R.string.notch_long_press), panelPrefs.notchLongPressAction, PanelPreferences.KEY_NOTCH_LONG_PRESS_ACTION) { panelPrefs.notchLongPressAction = it }
+                        0 -> showActionPicker(getString(R.string.notch_single_tap), panelPrefs.notchTapAction, PanelPreferences.KEY_NOTCH_TAP_ACTION, forNotch = true) { panelPrefs.notchTapAction = it }
+                        1 -> showActionPicker(getString(R.string.notch_double_tap), panelPrefs.notchDoubleTapAction, PanelPreferences.KEY_NOTCH_DOUBLE_TAP_ACTION, forNotch = true) { panelPrefs.notchDoubleTapAction = it }
+                        2 -> showActionPicker(getString(R.string.notch_triple_tap), panelPrefs.notchTripleTapAction, PanelPreferences.KEY_NOTCH_TRIPLE_TAP_ACTION, forNotch = true) { panelPrefs.notchTripleTapAction = it }
+                        3 -> showActionPicker(getString(R.string.notch_long_press), panelPrefs.notchLongPressAction, PanelPreferences.KEY_NOTCH_LONG_PRESS_ACTION, forNotch = true) { panelPrefs.notchLongPressAction = it }
                     }
                 }
                 .setNegativeButton(android.R.string.cancel, null)
@@ -649,8 +649,8 @@ class InteractionSettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun showActionPicker(title: String, current: Int, slotKey: String, onSelect: (Int) -> Unit) {
-        val options = arrayOf(
+    private fun showActionPicker(title: String, current: Int, slotKey: String, forNotch: Boolean = false, onSelect: (Int) -> Unit) {
+        val allOptions = arrayOf(
             getString(R.string.action_none),
             getString(R.string.action_launcher),
             getString(R.string.action_screenshot),
@@ -668,7 +668,7 @@ class InteractionSettingsActivity : AppCompatActivity() {
             getString(R.string.action_fav_app),
             getString(R.string.action_move_handle)
         )
-        val values = intArrayOf(
+        val allValues = intArrayOf(
             PanelPreferences.ACTION_NONE,
             PanelPreferences.ACTION_OPEN_LAUNCHER,
             PanelPreferences.ACTION_SCREENSHOT,
@@ -686,6 +686,10 @@ class InteractionSettingsActivity : AppCompatActivity() {
             PanelPreferences.ACTION_OPEN_FAVORITE_APP,
             PanelPreferences.ACTION_MOVE_HANDLE
         )
+        // F-28: the notch has no handle to move, so don't offer that action there.
+        val keep = allValues.indices.filter { !forNotch || allValues[it] != PanelPreferences.ACTION_MOVE_HANDLE }
+        val options = keep.map { allOptions[it] }.toTypedArray()
+        val values = keep.map { allValues[it] }.toIntArray()
         val selectedIndex = values.indexOf(current).coerceAtLeast(0)
 
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)

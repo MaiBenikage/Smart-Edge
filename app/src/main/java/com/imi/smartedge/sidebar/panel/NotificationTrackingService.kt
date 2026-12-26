@@ -84,6 +84,18 @@ class NotificationTrackingService : NotificationListenerService() {
             notificationPackages = emptySet()
             notifyListeners()
         }
+        // F-4: ask the system to rebind if access is still granted (an OEM
+        // battery manager may have unbound us).
+        try {
+            val enabled = android.provider.Settings.Secure.getString(
+                contentResolver, "enabled_notification_listeners"
+            ).orEmpty()
+            if (enabled.contains(packageName)) {
+                requestRebind(android.content.ComponentName(this, NotificationTrackingService::class.java))
+            }
+        } catch (_: Exception) {
+            // Best effort only.
+        }
     }
 
     override fun onDestroy() {

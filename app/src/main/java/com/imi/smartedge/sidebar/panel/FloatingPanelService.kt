@@ -702,9 +702,16 @@ class FloatingPanelService : Service() {
         try {
             val manager = cameraManager ?: getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
             
+            // One camera whose characteristics can't be read must not abort the
+            // whole toggle: skip it and keep looking.
             val cameraId = manager.cameraIdList.firstOrNull { id ->
-                val chars = manager.getCameraCharacteristics(id)
-                chars.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                try {
+                    manager.getCameraCharacteristics(id)
+                        .get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                } catch (e: Exception) {
+                    Log.w(TAG, "Skipping camera $id: characteristics unavailable", e)
+                    false
+                }
             }
             
             if (cameraId == null) {
@@ -733,16 +740,20 @@ class FloatingPanelService : Service() {
                 // recorded by the callback). That torch would otherwise stay
                 // on while the state says off.
                 val ids = (activeTorches + cameraId).toList()
+                val failed = mutableSetOf<String>()
                 for (id in ids) {
                     try {
                         manager.setTorchMode(id, false)
                         lastManualTorchState[id] = false
+                        activeTorches.remove(id)
                     } catch (e: Exception) {
+                        failed.add(id)
                         Log.w(TAG, "Failed to turn off torch $id", e)
                     }
                 }
-                isFlashlightOn = false
-                activeTorches.clear()
+                // A torch that refused to turn off stays tracked, so the state
+                // doesn't claim "off" while the light is still on.
+                isFlashlightOn = failed.isNotEmpty()
             }
             showIndicator(if (newState) getString(R.string.indicator_flashlight_on) else getString(R.string.indicator_flashlight_off))
             
