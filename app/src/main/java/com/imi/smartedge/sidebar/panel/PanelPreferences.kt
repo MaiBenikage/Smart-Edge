@@ -719,6 +719,9 @@ class PanelPreferences(context: Context) {
             remove(KEY_NOTCH_DOUBLE_TAP_ACTION)
             remove(KEY_NOTCH_TRIPLE_TAP_ACTION)
             remove(KEY_NOTCH_LONG_PRESS_ACTION)
+            // The per-slot favourite apps are keyed separately from the slot
+            // actions removed above; clear them so a reset leaves no stale pick.
+            for (key in FAVORITE_SLOT_KEYS) remove(KEY_FAVORITE_APP_PREFIX + key)
             putInt(KEY_SIDEBAR_SCROLL, 0)
             putInt(KEY_SIDEBAR_SCROLL_POS, 0)
             putInt(KEY_SIDEBAR_SCROLL_TOP, 0)
