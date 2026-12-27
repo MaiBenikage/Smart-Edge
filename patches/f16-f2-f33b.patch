@@ -1,0 +1,173 @@
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/AutomationManager.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/AutomationManager.kt
+index 701383f..3caf7a4 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/AutomationManager.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/AutomationManager.kt
+@@ -105,12 +105,42 @@ object AutomationManager {
+     // path cannot lose a race to a mid-flight [refresh] and overwrite NONE with
+     // a stale SHIZUKU_READY.
+     private val refreshMutex = Mutex()
+-    // Audit L3: AtomicBoolean guards Shizuku listener registration. Two concurrent
+-    // refresh() calls could both pass `if (!isListenerRegistered)` and register
+-    // the same listeners twice — Shizuku.addBinderDeadListener on a duplicate
+-    // throws IllegalArgumentException which was silently swallowed. compareAndSet
+-    // guarantees a single registration across all coroutine invocations.
+-    private val listenerRegistered = AtomicBoolean(false)
++    // Audit L3: registering the same Shizuku listener twice throws
++    // IllegalArgumentException (silently swallowed), so each listener is added
++    // at most once, under a lock (see [ensureShizukuListeners]).
++    // Audit F-2: one flag per listener. With a single flag, a failure on the
++    // 2nd or 3rd add rolled everything back, and the retry then threw on the
++    // duplicate first add (swallowed), so the others were never reached.
++    private var deadListenerAdded = false
++    private var receivedListenerAdded = false
++    private var permissionListenerAdded = false
++
++    /**
++     * Registers each Shizuku listener at most once. A listener that throws
++     * (Shizuku not installed or not started yet) is retried on a later
++     * [refresh] without touching the ones already added.
++     */
++    @Synchronized
++    private fun ensureShizukuListeners() {
++        if (!deadListenerAdded) {
++            try {
++                Shizuku.addBinderDeadListener(binderDeadListener)
++                deadListenerAdded = true
++            } catch (e: Exception) {}
++        }
++        if (!receivedListenerAdded) {
++            try {
++                Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
++                receivedListenerAdded = true
++            } catch (e: Exception) {}
++        }
++        if (!permissionListenerAdded) {
++            try {
++                Shizuku.addRequestPermissionResultListener(permissionListener)
++                permissionListenerAdded = true
++            } catch (e: Exception) {}
++        }
++    }
+ 
+     // Audit fix — refresh() throttle + single-flight. The old refresh()
+     // forked a `su` probe on every onResume with no timestamp, in-flight
+@@ -223,17 +253,7 @@ object AutomationManager {
+             // Audit L3: compareAndSet returns true exactly once across all racing
+             // refresh() calls. Losers no-op (they don't need to register; the
+             // winning thread already did).
+-            if (listenerRegistered.compareAndSet(false, true)) {
+-                try {
+-                    Shizuku.addBinderDeadListener(binderDeadListener)
+-                    Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
+-                    Shizuku.addRequestPermissionResultListener(permissionListener)
+-                } catch (e: Exception) {
+-                    // Shizuku not installed — roll back so a later refresh() can
+-                    // retry once Shizuku actually starts.
+-                    listenerRegistered.set(false)
+-                }
+-            }
++            ensureShizukuListeners()
+ 
+             val shizukuProbe = isShizukuAvailableInternal()
+             val rootProbe = isRootAvailableInternal()
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelAccessibilityService.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelAccessibilityService.kt
+index 5250448..06597f6 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelAccessibilityService.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelAccessibilityService.kt
+@@ -246,6 +246,8 @@ class PanelAccessibilityService : AccessibilityService() {
+         }
+         val out = ArrayList<ContentInfo>(64)
+         val target = this
++        val screenW = resources.displayMetrics.widthPixels
++        val screenH = resources.displayMetrics.heightPixels
+         collectExecutor.execute {
+             try {
+                 fun walk(node: AccessibilityNodeInfo?) {
+@@ -256,9 +258,12 @@ class PanelAccessibilityService : AccessibilityService() {
+                         else {
+                             val b = android.graphics.Rect()
+                             node.getBoundsInScreen(b)
+-                            // Skip zero-area / offscreen invisible nodes.
++                            // Skip zero-area, off-screen and invisible nodes, and
++                            // password fields (never offer them for copying).
+                             if (b.width() > 0 && b.height() > 0 &&
+-                                b.right > 0 && b.bottom > 0
++                                b.right > 0 && b.bottom > 0 &&
++                                b.left < screenW && b.top < screenH &&
++                                node.isVisibleToUser && !node.isPassword
+                             ) {
+                                 val cd = node.contentDescription?.toString()
+                                 val vid = node.viewIdResourceName
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/SecureSettingsDialog.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/SecureSettingsDialog.kt
+index 04065b5..a8f2d9b 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/SecureSettingsDialog.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/SecureSettingsDialog.kt
+@@ -79,7 +79,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
+                     val sh = "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"
+                     val process = rikka.shizuku.Shizuku.newProcess(arrayOf("sh", "-c", sh), null, null)
+                     if (!waitBounded(process)) notifyGrantFailed()
+-                } catch (e: Exception) {}
++                } catch (e: Exception) { notifyGrantFailed() }
+                 withContext(Dispatchers.Main) { refreshAfterGrant() }
+             }
+         }
+@@ -300,7 +300,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
+                                 }
+                             }
+                         }
+-                    } catch (e: Exception) {}
++                    } catch (e: Exception) { notifyGrantFailed() }
+                     withContext(Dispatchers.Main) { refreshAfterGrant() }
+                 }
+             },
+@@ -331,7 +331,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
+                             try {
+                                 val p = Runtime.getRuntime().exec(arrayOf("su", "-c", "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"))
+                                 if (!waitBounded(p)) notifyGrantFailed()
+-                            } catch (e: Exception) {}
++                            } catch (e: Exception) { notifyGrantFailed() }
+                             withContext(Dispatchers.Main) { refreshAfterGrant() }
+                         }
+                     }
+@@ -476,13 +476,13 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
+      * refreshUI again when the probe lands.
+      */
+     /**
+-     * Waits for a pm grant/revoke process for at most 10 s, then destroys it.
++     * Waits for a pm grant/revoke process for at most 15 s, then destroys it.
+      * An unbounded waitFor() on the IO thread could hang forever if Shizuku or
+      * su stalled. Returns true only on a clean exit (code 0).
+      */
+     private fun waitBounded(process: Process): Boolean {
+         return try {
+-            if (process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
++            if (process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)) {
+                 process.exitValue() == 0
+             } else {
+                 process.destroy()
+diff --git a/app/src/main/res/values-es/strings.xml b/app/src/main/res/values-es/strings.xml
+index 41f5afd..a73e3cc 100644
+--- a/app/src/main/res/values-es/strings.xml
++++ b/app/src/main/res/values-es/strings.xml
+@@ -255,7 +255,7 @@
+     <string name="toast_shortcut_sent">Solicitud enviada. Revisa tu pantalla de inicio.</string>
+     <string name="toast_launch_failed">No se pudo abrir este elemento</string>
+     <string name="toast_shizuku_not_running">Shizuku no se está ejecutando. Inicia Shizuku e inténtalo de nuevo.</string>
+-    <string name="toast_grant_failed">No se pudo conceder el permiso. Comprueba que Shizuku o root hayan autorizado Smart Edge, o usa el comando ADB de abajo.</string>
++    <string name="toast_grant_failed">El permiso no se completó. Comprueba que Shizuku o root hayan autorizado Smart Edge, o usa el comando ADB de abajo.</string>
+     <string name="toast_launcher_no_shortcut">El lanzador no admite accesos directos</string>
+     <string name="toast_shortcut_added">Acceso directo añadido</string>
+     <string name="label_toggle_sidebar">Alternar Barra Lateral</string>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index bea843a..3cd81d3 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -256,7 +256,7 @@
+     <string name="toast_shortcut_sent">Shortcut request sent. Please check your home screen.</string>
+     <string name="toast_launch_failed">Could not open this item</string>
+     <string name="toast_shizuku_not_running">Shizuku is not running. Start Shizuku and try again.</string>
+-    <string name="toast_grant_failed">Grant failed. Check that Shizuku or root allowed Smart Edge, or use the ADB command below.</string>
++    <string name="toast_grant_failed">Grant did not finish. Check that Shizuku or root allowed Smart Edge, or use the ADB command below.</string>
+     <string name="toast_launcher_no_shortcut">Launcher does not support pinned shortcuts</string>
+     <string name="toast_shortcut_added">Shortcut added to home screen</string>
+     <string name="label_toggle_sidebar">Toggle Sidebar</string>
