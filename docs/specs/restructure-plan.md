@@ -4,7 +4,7 @@ Agreed order for decomposing the codebase. Each phase lands as its own PR or
 PRs, and each one must leave CI green and the app behaving the same. See
 ADRs 0012 and 0013 in `docs/adr/` for why tests come before
 splits and packages come last. `docs/specs/split-spec.md` gives the
-file-by-file detail, the execution contexts and the open proposals.
+file-by-file detail, the execution contexts and the proposals P1 to P6.
 
 ## Constraints that apply to every phase
 
@@ -16,6 +16,16 @@ file-by-file detail, the execution contexts and the open proposals.
   Old backups must still import.
 - Threading rules in `docs/architecture/overview.md` do not change.
 - The toolchain stays where it is (M5 is parked).
+
+## Prerequisites and PR collisions
+
+- Phase 3 starts only after phases 1 and 2: on 28b850d there is no
+  Robolectric, ktlint or detekt, and only 10 pure JVM tests.
+- Check Robolectric against AGP 8.3.2 and Kotlin 1.9.24 in the first phase 2
+  PR.
+- While a move PR is open, no other PR touches the files it moves, and move
+  PRs merge quickly. Patches are applied to `master` as diffs, so a move
+  breaks any open patch on the same file.
 
 ## Phase 1 — tooling (no app code changes)
 
@@ -59,7 +69,21 @@ file-by-file detail, the execution contexts and the open proposals.
   `SharedPreferences`. Export/import stays in one place.
 - `SidePanelView` and `AppPickerPanelView` move edit/drag mode, custom
   items and the sys-info poller into helper classes.
-- Target: no file over about 800 lines.
+- Also proposed in [ADR 0015](../adr/0015-adopt-split-spec-proposals-p1-p6.md):
+  ToolActions delegates to two helpers (P1), the views get more helpers
+  (P2), and the facades also cover text actions, tools/favourites and
+  service settings (P3). P6 (each pref's type, default and range declared
+  once) is a behaviour change and is its own PR, not part of this phase.
+- Target: no file over about 800 lines. `PanelPreferences.kt` reaches it only
+  after its callers migrate to the facades, because the delegates stay there
+  until then.
+
+## Phase 3b — remaining large files (same package)
+
+- `AppRepository` splits into icon cache, catalogs, static-shortcut XML
+  parser and migrations (P4).
+- `Extensions.kt` splits by topic (P5).
+- Lands after phase 3 and before phase 4, so packages move finished files.
 
 ## Phase 4 — packages (optional)
 
@@ -85,8 +109,10 @@ file-by-file detail, the execution contexts and the open proposals.
 
 ## Done when
 
-- No file is over about 800 lines.
-- Each controller and facade has JVM or Robolectric tests.
+- No file is over about 800 lines (`PanelPreferences.kt` only after its
+  callers have migrated).
+- Pure logic in each controller and facade has JVM or Robolectric tests.
+  Window and service wiring is covered by the device check in the split spec.
 - CI enforces lint, style, string parity and the component-name freeze.
 - An upgrade install from the previous release keeps every system binding
   working.
