@@ -388,7 +388,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
                 binding.root.showModernToast(getString(R.string.toast_accent_locked_origin))
                 return@setOnClickListener
             }
-            openColorPicker(parseColorOrDefault(panelPrefs.accentColor, PanelPreferences.DEFAULT_ACCENT_COLOR)) { newColor ->
+            openColorPicker(parseColorOrDefault(panelPrefs.accentColor, PanelPreferences.DEFAULT_ACCENT_COLOR), hideAlpha = true) { newColor ->
                 val hex = String.format("#%06X", (0xFFFFFF and newColor))
                 panelPrefs.accentColor = hex
                 loadCurrentSettings()
@@ -405,7 +405,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
                 binding.root.showModernToast(getString(R.string.toast_bg_locked_hyperos))
                 return@setOnClickListener
             }
-            openColorPicker(parseColorOrDefault(panelPrefs.panelBackgroundColor, PanelPreferences.DEFAULT_PANEL_BG)) { newColor ->
+            openColorPicker(parseColorOrDefault(panelPrefs.panelBackgroundColor, PanelPreferences.DEFAULT_PANEL_BG), hideAlpha = true) { newColor ->
                 val hex = String.format("#E6%06X", (0xFFFFFF and newColor))
                 panelPrefs.panelBackgroundColor = hex
                 loadCurrentSettings()

@@ -78,7 +78,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
                     val packageName = requireContext().packageName
                     val sh = "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"
                     val process = rikka.shizuku.Shizuku.newProcess(arrayOf("sh", "-c", sh), null, null)
-                    process.waitFor()
+                    waitBounded(process)
                 } catch (e: Exception) {}
                 withContext(Dispatchers.Main) { refreshAfterGrant() }
             }
@@ -286,12 +286,18 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
                             if (rikka.shizuku.Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
                                 val sh = "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"
                                 val process = rikka.shizuku.Shizuku.newProcess(arrayOf("sh", "-c", sh), null, null)
-                                process.waitFor()
+                                waitBounded(process)
                             } else {
                                 withContext(Dispatchers.Main) {
                                     rikka.shizuku.Shizuku.requestPermission(1001)
                                 }
                                 return@launch
+                            }
+                        } else {
+                            withContext(Dispatchers.Main) {
+                                context?.let {
+                                    Toast.makeText(it, R.string.toast_shizuku_not_running, Toast.LENGTH_LONG).show()
+                                }
                             }
                         }
                     } catch (e: Exception) {}
@@ -305,7 +311,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
                             if (rikka.shizuku.Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
                                 val sh = "pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS"
                                 val process = rikka.shizuku.Shizuku.newProcess(arrayOf("sh", "-c", sh), null, null)
-                                process.waitFor()
+                                waitBounded(process)
                             }
                         }
                     } catch (e: Exception) {}
@@ -324,7 +330,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
                         lifecycleScope.launch(Dispatchers.IO) {
                             try {
                                 val p = Runtime.getRuntime().exec(arrayOf("su", "-c", "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"))
-                                p.waitFor()
+                                waitBounded(p)
                             } catch (e: Exception) {}
                             withContext(Dispatchers.Main) { refreshAfterGrant() }
                         }
@@ -335,7 +341,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
                 lifecycleScope.launch(Dispatchers.IO) {
                     try {
                         val p = Runtime.getRuntime().exec(arrayOf("su", "-c", "pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS"))
-                        p.waitFor()
+                        waitBounded(p)
                     } catch (e: Exception) {}
                     withContext(Dispatchers.Main) { refreshAfterGrant() }
                 }
@@ -469,6 +475,25 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
      * permission status; the engineState collection above re-runs
      * refreshUI again when the probe lands.
      */
+    /**
+     * Waits for a pm grant/revoke process for at most 10 s, then destroys it.
+     * An unbounded waitFor() on the IO thread could hang forever if Shizuku or
+     * su stalled. Returns true only on a clean exit (code 0).
+     */
+    private fun waitBounded(process: Process): Boolean {
+        return try {
+            if (process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                process.exitValue() == 0
+            } else {
+                process.destroy()
+                false
+            }
+        } catch (_: Exception) {
+            try { process.destroy() } catch (_: Exception) {}
+            false
+        }
+    }
+
     private fun refreshAfterGrant() {
         AutomationManager.refresh(force = true)
         refreshUI()
