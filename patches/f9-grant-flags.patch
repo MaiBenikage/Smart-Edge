@@ -1,0 +1,145 @@
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelPreferences.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelPreferences.kt
+index 615ce3c..385d30a 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelPreferences.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelPreferences.kt
+@@ -493,6 +493,51 @@ class PanelPreferences(context: Context) {
+                     null
+                 }
+             }
++            // F-9: a hand-edited backup must not smuggle in URI-grant flags on
++            // an `intent:` pin, or a text action that opens a non-web URL.
++            // Components and selectors stay allowed (documented user policy,
++            // see isSafeIntentUri); only the grant flags are removed.
++            val grantMask = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
++                android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
++                android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
++                android.content.Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
++            fun sanitizePanelApps(raw: String): String {
++                return splitDelim(raw).joinToString(DELIMITER) { token ->
++                    val id = decodeDelim(token)
++                    if (!id.startsWith("intent:")) return@joinToString token
++                    try {
++                        val intent = android.content.Intent.parseUri(id, android.content.Intent.URI_INTENT_SCHEME)
++                        if ((intent.flags and grantMask) == 0) {
++                            token
++                        } else {
++                            intent.flags = intent.flags and grantMask.inv()
++                            encodeDelim(intent.toUri(android.content.Intent.URI_INTENT_SCHEME))
++                        }
++                    } catch (_: Exception) {
++                        token
++                    }
++                }
++            }
++            fun sanitizeTextActions(raw: String): String {
++                if (raw.isBlank()) return raw
++                return try {
++                    val arr = org.json.JSONArray(raw)
++                    val kept = org.json.JSONArray()
++                    for (i in 0 until arr.length()) {
++                        val o = arr.optJSONObject(i) ?: continue
++                        if (o.optString("type") == ActionType.OPEN_URL.name) {
++                            val t = o.optString("urlTemplate", "").trim().lowercase(java.util.Locale.ROOT)
++                            if (!t.startsWith("http://") && !t.startsWith("https://")) continue
++                        }
++                        kept.put(o)
++                    }
++                    // Everything dropped: return blank so the caller removes the
++                    // key and the built-in presets are re-seeded.
++                    if (kept.length() == 0 && arr.length() > 0) "" else kept.toString()
++                } catch (_: Exception) {
++                    raw
++                }
++            }
+             prefs.edit {
+                 // Clamp every imported int to the range its settings control
+                 // accepts. Without this, a hand-edited or corrupt backup can
+@@ -507,14 +552,15 @@ class PanelPreferences(context: Context) {
+                 }
+ 
+                 // Strings
+-                readString(KEY_PANEL_APPS)?.let { putString(KEY_PANEL_APPS, it) }
++                readString(KEY_PANEL_APPS)?.let { putString(KEY_PANEL_APPS, sanitizePanelApps(it)) }
+                 readString(KEY_PANEL_LABELS)?.let { putString(KEY_PANEL_LABELS, it) }
+                 readString(KEY_CUSTOM_ITEMS)?.let { putString(KEY_CUSTOM_ITEMS, it) }
+                 // A blank blob (written by old exports when the presets were
+                 // never seeded) must not become a present-but-blank key:
+                 // remove it so the next getTextActions() re-seeds the
+                 // built-in presets instead of returning empty forever.
+-                readString(KEY_TEXT_ACTIONS)?.let {
++                readString(KEY_TEXT_ACTIONS)?.let { rawActions ->
++                    val it = sanitizeTextActions(rawActions)
+                     if (it.isBlank()) remove(KEY_TEXT_ACTIONS) else putString(KEY_TEXT_ACTIONS, it)
+                 }
+                 readString(KEY_GAME_APPS)?.let { putString(KEY_GAME_APPS, it) }
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/SecureSettingsDialog.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/SecureSettingsDialog.kt
+index 85f3b0e..04065b5 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/SecureSettingsDialog.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/SecureSettingsDialog.kt
+@@ -78,7 +78,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
+                     val packageName = requireContext().packageName
+                     val sh = "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"
+                     val process = rikka.shizuku.Shizuku.newProcess(arrayOf("sh", "-c", sh), null, null)
+-                    waitBounded(process)
++                    if (!waitBounded(process)) notifyGrantFailed()
+                 } catch (e: Exception) {}
+                 withContext(Dispatchers.Main) { refreshAfterGrant() }
+             }
+@@ -286,7 +286,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
+                             if (rikka.shizuku.Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+                                 val sh = "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"
+                                 val process = rikka.shizuku.Shizuku.newProcess(arrayOf("sh", "-c", sh), null, null)
+-                                waitBounded(process)
++                                if (!waitBounded(process)) notifyGrantFailed()
+                             } else {
+                                 withContext(Dispatchers.Main) {
+                                     rikka.shizuku.Shizuku.requestPermission(1001)
+@@ -330,7 +330,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
+                         lifecycleScope.launch(Dispatchers.IO) {
+                             try {
+                                 val p = Runtime.getRuntime().exec(arrayOf("su", "-c", "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"))
+-                                waitBounded(p)
++                                if (!waitBounded(p)) notifyGrantFailed()
+                             } catch (e: Exception) {}
+                             withContext(Dispatchers.Main) { refreshAfterGrant() }
+                         }
+@@ -494,6 +494,15 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
+         }
+     }
+ 
++    /** Tells the user a grant did not go through (timeout or non-zero exit). */
++    private suspend fun notifyGrantFailed() {
++        withContext(Dispatchers.Main) {
++            context?.let {
++                Toast.makeText(it, R.string.toast_grant_failed, Toast.LENGTH_LONG).show()
++            }
++        }
++    }
++
+     private fun refreshAfterGrant() {
+         AutomationManager.refresh(force = true)
+         refreshUI()
+diff --git a/app/src/main/res/values-es/strings.xml b/app/src/main/res/values-es/strings.xml
+index 8c595e0..41f5afd 100644
+--- a/app/src/main/res/values-es/strings.xml
++++ b/app/src/main/res/values-es/strings.xml
+@@ -255,6 +255,7 @@
+     <string name="toast_shortcut_sent">Solicitud enviada. Revisa tu pantalla de inicio.</string>
+     <string name="toast_launch_failed">No se pudo abrir este elemento</string>
+     <string name="toast_shizuku_not_running">Shizuku no se está ejecutando. Inicia Shizuku e inténtalo de nuevo.</string>
++    <string name="toast_grant_failed">No se pudo conceder el permiso. Comprueba que Shizuku o root hayan autorizado Smart Edge, o usa el comando ADB de abajo.</string>
+     <string name="toast_launcher_no_shortcut">El lanzador no admite accesos directos</string>
+     <string name="toast_shortcut_added">Acceso directo añadido</string>
+     <string name="label_toggle_sidebar">Alternar Barra Lateral</string>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 3b8cee6..bea843a 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -256,6 +256,7 @@
+     <string name="toast_shortcut_sent">Shortcut request sent. Please check your home screen.</string>
+     <string name="toast_launch_failed">Could not open this item</string>
+     <string name="toast_shizuku_not_running">Shizuku is not running. Start Shizuku and try again.</string>
++    <string name="toast_grant_failed">Grant failed. Check that Shizuku or root allowed Smart Edge, or use the ADB command below.</string>
+     <string name="toast_launcher_no_shortcut">Launcher does not support pinned shortcuts</string>
+     <string name="toast_shortcut_added">Shortcut added to home screen</string>
+     <string name="label_toggle_sidebar">Toggle Sidebar</string>
