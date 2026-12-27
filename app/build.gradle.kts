@@ -68,6 +68,14 @@ android {
         abortOnError = true
     }
 
+    testOptions {
+        // Robolectric needs the merged resources and manifest on the unit-test
+        // classpath. Pure JVM tests are unaffected.
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
+
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
@@ -118,6 +126,11 @@ dependencies {
     implementation("dev.rikka.shizuku:provider:13.1.0")
 
     testImplementation(libs.junit)
+    // Robolectric runs Android framework code (SharedPreferences, resources,
+    // Context) on the JVM, for the preference backup and migration tests.
+    // 4.12.2 supports SDK 34 and runs on the JDK 17 that CI uses.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
     // Provide a real org.json on the JVM unit-test classpath to replace the
     // Android-stub `org.json` (which throws `RuntimeException("Stub!")` on use).
     // android.jar is on the unit-test compileClasspath but not at runtime.
