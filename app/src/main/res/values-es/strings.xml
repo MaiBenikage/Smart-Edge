@@ -255,6 +255,7 @@
     <string name="toast_shortcut_sent">Solicitud enviada. Revisa tu pantalla de inicio.</string>
     <string name="toast_launch_failed">No se pudo abrir este elemento</string>
     <string name="toast_shizuku_not_running">Shizuku no se está ejecutando. Inicia Shizuku e inténtalo de nuevo.</string>
+    <string name="toast_grant_failed">No se pudo conceder el permiso. Comprueba que Shizuku o root hayan autorizado Smart Edge, o usa el comando ADB de abajo.</string>
     <string name="toast_launcher_no_shortcut">El lanzador no admite accesos directos</string>
     <string name="toast_shortcut_added">Acceso directo añadido</string>
     <string name="label_toggle_sidebar">Alternar Barra Lateral</string>

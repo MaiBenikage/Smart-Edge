@@ -78,7 +78,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
                     val packageName = requireContext().packageName
                     val sh = "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"
                     val process = rikka.shizuku.Shizuku.newProcess(arrayOf("sh", "-c", sh), null, null)
-                    waitBounded(process)
+                    if (!waitBounded(process)) notifyGrantFailed()
                 } catch (e: Exception) {}
                 withContext(Dispatchers.Main) { refreshAfterGrant() }
             }
@@ -286,7 +286,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
                             if (rikka.shizuku.Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
                                 val sh = "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"
                                 val process = rikka.shizuku.Shizuku.newProcess(arrayOf("sh", "-c", sh), null, null)
-                                waitBounded(process)
+                                if (!waitBounded(process)) notifyGrantFailed()
                             } else {
                                 withContext(Dispatchers.Main) {
                                     rikka.shizuku.Shizuku.requestPermission(1001)
@@ -330,7 +330,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
                         lifecycleScope.launch(Dispatchers.IO) {
                             try {
                                 val p = Runtime.getRuntime().exec(arrayOf("su", "-c", "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"))
-                                waitBounded(p)
+                                if (!waitBounded(p)) notifyGrantFailed()
                             } catch (e: Exception) {}
                             withContext(Dispatchers.Main) { refreshAfterGrant() }
                         }
@@ -491,6 +491,15 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
         } catch (_: Exception) {
             try { process.destroy() } catch (_: Exception) {}
             false
+        }
+    }
+
+    /** Tells the user a grant did not go through (timeout or non-zero exit). */
+    private suspend fun notifyGrantFailed() {
+        withContext(Dispatchers.Main) {
+            context?.let {
+                Toast.makeText(it, R.string.toast_grant_failed, Toast.LENGTH_LONG).show()
+            }
         }
     }
 
