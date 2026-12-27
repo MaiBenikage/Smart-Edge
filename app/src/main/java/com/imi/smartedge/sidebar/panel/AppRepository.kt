@@ -1142,8 +1142,9 @@ class AppRepository(context: Context) {
      * Guarded by [PanelPreferences.shortcutPinsMigrated] (following the
      * toolsFolderMigrated pattern) plus the in-process
      * [shortcutPinsMigrationAttempted], so re-running it is a no-op; the
-     * flag is set even on failure, so a failing scan does not re-run an
-     * expensive full shortcut scan on every panel open. Runs once, on the
+     * flag is set only after a successful run (or when there is nothing to
+     * migrate); a failure is retried on the next process start, never more
+     * than once per process. Runs once, on the
      * first getPanelApps() after the upgrade, on Dispatchers.IO.
      */
     private suspend fun migrateShortcutPinsIfNeeded() {
@@ -1152,12 +1153,18 @@ class AppRepository(context: Context) {
         try {
             val stored = panelPrefs.getPanelApps()
             val intentPins = stored.filter { it.startsWith("intent:") }
-            if (intentPins.isEmpty()) return
+            if (intentPins.isEmpty()) {
+                panelPrefs.shortcutPinsMigrated = true // nothing to migrate
+                return
+            }
             // Canonical URIs the parser produces today. Live shortcuts
             // (LauncherApps) never went through the XML parser, so their
             // URIs never changed — an exact match is skipped below and
             // only genuinely-changed static URIs are rewritten.
             val current = getShortcutsByPackage().flatMap { it.items }
+            // An empty scan may be a transient failure: leave the flag unset so
+            // the next process start retries (the in-process guard above stops
+            // a re-scan on every panel open).
             if (current.isEmpty()) return
             val rewrites = mutableMapOf<String, String>() // old URI -> canonical URI
             for (oldUri in intentPins) {
@@ -1180,7 +1187,10 @@ class AppRepository(context: Context) {
                     matches.single().intentUri?.let { rewrites[oldUri] = it }
                 }
             }
-            if (rewrites.isEmpty()) return
+            if (rewrites.isEmpty()) {
+                panelPrefs.shortcutPinsMigrated = true // scan worked, nothing changed
+                return
+            }
             // Read the labels BEFORE setPanelApps: it prunes labels of ids
             // no longer pinned, so reading after the rewrite would find
             // the old keys already gone and carry nothing over.
@@ -1195,10 +1205,10 @@ class AppRepository(context: Context) {
                 labels[old]?.let { new to it }
             }.toMap()
             if (carried.isNotEmpty()) panelPrefs.setPanelItemLabels(carried)
-        } catch (e: Exception) {
-            Log.w(TAG, "shortcut pin migration failed", e)
-        } finally {
             panelPrefs.shortcutPinsMigrated = true
+        } catch (e: Exception) {
+            // Flag stays unset: retried on the next process start.
+            Log.w(TAG, "shortcut pin migration failed", e)
         }
     }
 

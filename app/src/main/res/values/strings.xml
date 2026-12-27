@@ -254,6 +254,7 @@
     <string name="btn_fix">FIX</string>
 
     <string name="toast_shortcut_sent">Shortcut request sent. Please check your home screen.</string>
+    <string name="toast_launch_failed">Could not open this item</string>
     <string name="toast_launcher_no_shortcut">Launcher does not support pinned shortcuts</string>
     <string name="toast_shortcut_added">Shortcut added to home screen</string>
     <string name="label_toggle_sidebar">Toggle Sidebar</string>

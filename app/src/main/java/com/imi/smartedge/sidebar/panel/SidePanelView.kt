@@ -557,15 +557,11 @@ class SidePanelView @JvmOverloads constructor(
             }
             SpringAnimator.scalePulse(it)
 
-            if (panelPrefs.useAutomationForGestures && AutomationManager.isAutomationPossible()) {
-                AutomationManager.performPowerMenu()
-            } else {
-                // Trigger System Power Menu via Accessibility Service
-                val intent = Intent(context, PanelAccessibilityService::class.java).apply {
-                    action = PanelAccessibilityService.ACTION_SHOW_POWER_MENU
-                }
-                context.startService(intent)
-            }
+            // Same routing as the gesture and the pinned row: Shizuku/root
+            // first, Accessibility only when it is actually enabled.
+            ActionDispatcher.runSystemAction(
+                context, panelPrefs, PanelAccessibilityService.ACTION_SHOW_POWER_MENU
+            )
             onClose?.invoke()
         }
 

@@ -253,6 +253,7 @@
     <string name="btn_fix">CORREGIR</string>
 
     <string name="toast_shortcut_sent">Solicitud enviada. Revisa tu pantalla de inicio.</string>
+    <string name="toast_launch_failed">No se pudo abrir este elemento</string>
     <string name="toast_launcher_no_shortcut">El lanzador no admite accesos directos</string>
     <string name="toast_shortcut_added">Acceso directo añadido</string>
     <string name="label_toggle_sidebar">Alternar Barra Lateral</string>

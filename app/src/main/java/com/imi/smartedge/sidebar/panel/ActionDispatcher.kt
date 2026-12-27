@@ -73,6 +73,16 @@ object ActionDispatcher {
         }
     }
 
+    /**
+     * Runs a system action (power menu, one-handed mode, back, home...) with
+     * the same routing as the gestures: Shizuku/root first when enabled, then
+     * Accessibility. Shared with the sidebar's pinned rows and dashboard
+     * buttons so they all behave the same without Accessibility.
+     */
+    fun runSystemAction(context: Context, panelPrefs: PanelPreferences, accAction: String) {
+        executeSystemAction(context, panelPrefs, accAction)
+    }
+
     private fun executeSystemAction(context: Context, panelPrefs: PanelPreferences, accAction: String) {
         // Audit U-High: do not block the touch dispatcher / main thread on
         // Shizuku / su shell `waitFor()`. The previous inline code called
@@ -95,9 +105,24 @@ object ActionDispatcher {
                     PanelAccessibilityService.ACTION_LOCK_SCREEN -> AutomationManager.performLockScreen()
                     PanelAccessibilityService.ACTION_SHOW_POWER_MENU -> AutomationManager.performPowerMenu()
                     PanelAccessibilityService.ACTION_PREVIOUS_APP -> AutomationManager.performPreviousApp()
+                    PanelAccessibilityService.ACTION_ONE_HANDED -> AutomationManager.performOneHanded()
                     else -> false
                 }
                 if (success) return@execute
+            }
+
+            // One-Handed Mode can only be started through the shell route
+            // above: Accessibility has no global action for it. Tell the user
+            // when it could not be started instead of doing nothing.
+            if (accAction == PanelAccessibilityService.ACTION_ONE_HANDED) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    android.widget.Toast.makeText(
+                        context.applicationContext,
+                        context.getString(R.string.one_handed_not_supported),
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+                return@execute
             }
 
             // Accessibility is the last resort here (automation already

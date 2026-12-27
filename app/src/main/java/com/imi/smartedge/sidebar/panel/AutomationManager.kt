@@ -610,6 +610,16 @@ object AutomationManager {
     // a normal short POWER press (screen off) instead of the power menu.
     fun performPowerMenu() = execute("input keyevent --longpress 26") // Long press power for menu
 
+    // One-Handed Mode has no public API or global action. The feature is
+    // driven by two hidden Settings.Secure keys: the toggle must be enabled,
+    // then "activated" starts the mode (the system resets it when it exits).
+    // Behaviour varies by Android version and OEM, so a false result means
+    // "not supported here", not an error.
+    fun performOneHanded(): Boolean {
+        if (!execute("settings put secure one_handed_mode_enabled 1")) return false
+        return execute("settings put secure one_handed_mode_activated 1")
+    }
+
     // KEYCODE_SLEEP (223) turns the screen off without toggling: keyevent
     // 26 (POWER) would wake the screen if it is already off.
     fun performLockScreen(): Boolean = execute("input keyevent 223")
