@@ -518,7 +518,11 @@ fun Context.isAccessibilityServiceEnabled(): Boolean {
  * Opens a modern color picker with manual Hex input support and visual sliders.
  * Integrated into a seamless Material 3 Dialog using skydoves ColorPickerView.
  */
-fun Context.openColorPicker(initialColor: Int, onPick: (Int) -> Unit) {
+fun Context.openColorPicker(initialColorArg: Int, hideAlpha: Boolean = false, onPick: (Int) -> Unit) {
+    // hideAlpha: for settings that store only RGB (accent, panel background,
+    // where the callers apply their own alpha). Showing an alpha slider there
+    // let the user pick a transparency that was silently thrown away.
+    val initialColor = if (hideAlpha) initialColorArg or 0xFF000000.toInt() else initialColorArg
     val rootLayout = android.widget.LinearLayout(this).apply {
         orientation = android.widget.LinearLayout.VERTICAL
         layoutParams = ViewGroup.LayoutParams(
@@ -542,8 +546,13 @@ fun Context.openColorPicker(initialColor: Int, onPick: (Int) -> Unit) {
     }
 
     val hexEditText = com.google.android.material.textfield.TextInputEditText(hexInputLayout.context).apply {
-        setText(String.format("#%08X", initialColor))
-        filters = arrayOf(android.text.InputFilter.LengthFilter(9))
+        if (hideAlpha) {
+            setText(String.format("#%06X", 0xFFFFFF and initialColor))
+            filters = arrayOf(android.text.InputFilter.LengthFilter(7))
+        } else {
+            setText(String.format("#%08X", initialColor))
+            filters = arrayOf(android.text.InputFilter.LengthFilter(9))
+        }
     }
     hexInputLayout.addView(hexEditText)
 
@@ -596,14 +605,14 @@ fun Context.openColorPicker(initialColor: Int, onPick: (Int) -> Unit) {
     }
 
     // Attach sliders to picker
-    colorPickerView.attachAlphaSlider(alphaSlideBar)
+    if (!hideAlpha) colorPickerView.attachAlphaSlider(alphaSlideBar)
     colorPickerView.attachBrightnessSlider(brightnessSlideBar)
 
     // Assemble UI
     rootLayout.addView(hexInputLayout)
     rootLayout.addView(previewCard)
     rootLayout.addView(colorPickerView)
-    rootLayout.addView(alphaSlideBar)
+    if (!hideAlpha) rootLayout.addView(alphaSlideBar)
     rootLayout.addView(brightnessSlideBar)
 
     var isUpdatingFromPicker = false
@@ -618,7 +627,7 @@ fun Context.openColorPicker(initialColor: Int, onPick: (Int) -> Unit) {
 
             if (fromUser && !isUpdatingFromHex) {
                 isUpdatingFromPicker = true
-                val hexStr = "#" + envelope.hexCode
+                val hexStr = "#" + if (hideAlpha) envelope.hexCode.substring(2) else envelope.hexCode
                 if (hexEditText.text.toString().uppercase() != hexStr) {
                     hexEditText.setText(hexStr)
                 }
@@ -634,7 +643,8 @@ fun Context.openColorPicker(initialColor: Int, onPick: (Int) -> Unit) {
             if (isUpdatingFromPicker) return
             try {
                 val colorStr = s.toString()
-                val c = Color.parseColor(if (colorStr.startsWith("#")) colorStr else "#$colorStr")
+                val parsed = Color.parseColor(if (colorStr.startsWith("#")) colorStr else "#$colorStr")
+                val c = if (hideAlpha) parsed or 0xFF000000.toInt() else parsed
                 currentColor = c
                 previewCard.setCardBackgroundColor(c)
 
