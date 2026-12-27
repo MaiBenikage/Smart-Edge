@@ -246,6 +246,8 @@ class PanelAccessibilityService : AccessibilityService() {
         }
         val out = ArrayList<ContentInfo>(64)
         val target = this
+        val screenW = resources.displayMetrics.widthPixels
+        val screenH = resources.displayMetrics.heightPixels
         collectExecutor.execute {
             try {
                 fun walk(node: AccessibilityNodeInfo?) {
@@ -256,9 +258,12 @@ class PanelAccessibilityService : AccessibilityService() {
                         else {
                             val b = android.graphics.Rect()
                             node.getBoundsInScreen(b)
-                            // Skip zero-area / offscreen invisible nodes.
+                            // Skip zero-area, off-screen and invisible nodes, and
+                            // password fields (never offer them for copying).
                             if (b.width() > 0 && b.height() > 0 &&
-                                b.right > 0 && b.bottom > 0
+                                b.right > 0 && b.bottom > 0 &&
+                                b.left < screenW && b.top < screenH &&
+                                node.isVisibleToUser && !node.isPassword
                             ) {
                                 val cd = node.contentDescription?.toString()
                                 val vid = node.viewIdResourceName

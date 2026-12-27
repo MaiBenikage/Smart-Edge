@@ -105,12 +105,42 @@ object AutomationManager {
     // path cannot lose a race to a mid-flight [refresh] and overwrite NONE with
     // a stale SHIZUKU_READY.
     private val refreshMutex = Mutex()
-    // Audit L3: AtomicBoolean guards Shizuku listener registration. Two concurrent
-    // refresh() calls could both pass `if (!isListenerRegistered)` and register
-    // the same listeners twice — Shizuku.addBinderDeadListener on a duplicate
-    // throws IllegalArgumentException which was silently swallowed. compareAndSet
-    // guarantees a single registration across all coroutine invocations.
-    private val listenerRegistered = AtomicBoolean(false)
+    // Audit L3: registering the same Shizuku listener twice throws
+    // IllegalArgumentException (silently swallowed), so each listener is added
+    // at most once, under a lock (see [ensureShizukuListeners]).
+    // Audit F-2: one flag per listener. With a single flag, a failure on the
+    // 2nd or 3rd add rolled everything back, and the retry then threw on the
+    // duplicate first add (swallowed), so the others were never reached.
+    private var deadListenerAdded = false
+    private var receivedListenerAdded = false
+    private var permissionListenerAdded = false
+
+    /**
+     * Registers each Shizuku listener at most once. A listener that throws
+     * (Shizuku not installed or not started yet) is retried on a later
+     * [refresh] without touching the ones already added.
+     */
+    @Synchronized
+    private fun ensureShizukuListeners() {
+        if (!deadListenerAdded) {
+            try {
+                Shizuku.addBinderDeadListener(binderDeadListener)
+                deadListenerAdded = true
+            } catch (e: Exception) {}
+        }
+        if (!receivedListenerAdded) {
+            try {
+                Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
+                receivedListenerAdded = true
+            } catch (e: Exception) {}
+        }
+        if (!permissionListenerAdded) {
+            try {
+                Shizuku.addRequestPermissionResultListener(permissionListener)
+                permissionListenerAdded = true
+            } catch (e: Exception) {}
+        }
+    }
 
     // Audit fix — refresh() throttle + single-flight. The old refresh()
     // forked a `su` probe on every onResume with no timestamp, in-flight
@@ -223,17 +253,7 @@ object AutomationManager {
             // Audit L3: compareAndSet returns true exactly once across all racing
             // refresh() calls. Losers no-op (they don't need to register; the
             // winning thread already did).
-            if (listenerRegistered.compareAndSet(false, true)) {
-                try {
-                    Shizuku.addBinderDeadListener(binderDeadListener)
-                    Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
-                    Shizuku.addRequestPermissionResultListener(permissionListener)
-                } catch (e: Exception) {
-                    // Shizuku not installed — roll back so a later refresh() can
-                    // retry once Shizuku actually starts.
-                    listenerRegistered.set(false)
-                }
-            }
+            ensureShizukuListeners()
 
             val shizukuProbe = isShizukuAvailableInternal()
             val rootProbe = isRootAvailableInternal()
