@@ -123,7 +123,9 @@ class ProcessTextActivity : AppCompatActivity() {
         } catch (_: Exception) {
             text
         }
-        return template.replace("{encoded}", encoded).replace("{text}", text)
+        // {text} is URL-encoded too: raw selected text could otherwise inject
+        // "?", "&", "#" or "/" and change what the target URI means.
+        return template.replace("{encoded}", encoded).replace("{text}", encoded)
     }
 
     private fun openUrl(url: String) {

@@ -513,6 +513,43 @@ class AppRepository(context: Context) {
     }
 
     /**
+     * Loads [PackageInfo] with heavy [flags] (such as GET_ACTIVITIES) one package
+     * at a time. A single getInstalledPackages(GET_ACTIVITIES) call returns every
+     * installed app in one binder transaction, which can exceed the ~1 MB limit
+     * on devices with many apps (TransactionTooLargeException) and then yields
+     * an empty picker. Per-package calls stay small, and a package that fails
+     * is skipped instead of failing the whole list.
+     */
+    private fun getPackagesPerPackage(flags: Int): List<android.content.pm.PackageInfo> {
+        val names = try {
+            val all = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getInstalledPackages(0)
+            }
+            all.map { it.packageName }
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        val out = ArrayList<android.content.pm.PackageInfo>(names.size)
+        for (name in names) {
+            try {
+                val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    packageManager.getPackageInfo(name, PackageManager.PackageInfoFlags.of(flags.toLong()))
+                } else {
+                    @Suppress("DEPRECATION")
+                    packageManager.getPackageInfo(name, flags)
+                }
+                out.add(info)
+            } catch (_: Exception) {
+                // Uninstalled mid-scan, or too large: skip this package only.
+            }
+        }
+        return out
+    }
+
+    /**
      * Activities grouped by their owning package, sorted by app label then activity label.
      * Returns pairs of (packageName, sorted-activity-list). Each list element's
      * `intentUri` is what callers should use as the unique identifier (matching the
@@ -563,12 +600,7 @@ class AppRepository(context: Context) {
 
         // Path A: all exported+enabled activities from package manifests.
         try {
-            val packages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                packageManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_ACTIVITIES.toLong()))
-            } else {
-                @Suppress("DEPRECATION")
-                packageManager.getInstalledPackages(PackageManager.GET_ACTIVITIES)
-            }
+            val packages = getPackagesPerPackage(PackageManager.GET_ACTIVITIES)
             for (pkg in packages) {
                 val activities = pkg.activities ?: continue
                 for (act in activities) {
@@ -739,18 +771,9 @@ class AppRepository(context: Context) {
             // android.app.shortcuts meta-data is declared on the MAIN/LAUNCHER
             // activity, not on the <application> tag, so we must iterate activities
             // to find the xmlResId.
-            val packages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                packageManager.getInstalledPackages(
-                    PackageManager.PackageInfoFlags.of(
-                        (PackageManager.GET_META_DATA or PackageManager.GET_ACTIVITIES).toLong()
-                    )
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                packageManager.getInstalledPackages(
-                    PackageManager.GET_META_DATA or PackageManager.GET_ACTIVITIES
-                )
-            }
+            val packages = getPackagesPerPackage(
+                PackageManager.GET_META_DATA or PackageManager.GET_ACTIVITIES
+            )
             for (pkg in packages) {
                 try {
                     val shortcutMetaKeys = arrayOf(
