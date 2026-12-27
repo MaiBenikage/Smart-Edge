@@ -493,6 +493,51 @@ class PanelPreferences(context: Context) {
                     null
                 }
             }
+            // F-9: a hand-edited backup must not smuggle in URI-grant flags on
+            // an `intent:` pin, or a text action that opens a non-web URL.
+            // Components and selectors stay allowed (documented user policy,
+            // see isSafeIntentUri); only the grant flags are removed.
+            val grantMask = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                android.content.Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+            fun sanitizePanelApps(raw: String): String {
+                return splitDelim(raw).joinToString(DELIMITER) { token ->
+                    val id = decodeDelim(token)
+                    if (!id.startsWith("intent:")) return@joinToString token
+                    try {
+                        val intent = android.content.Intent.parseUri(id, android.content.Intent.URI_INTENT_SCHEME)
+                        if ((intent.flags and grantMask) == 0) {
+                            token
+                        } else {
+                            intent.flags = intent.flags and grantMask.inv()
+                            encodeDelim(intent.toUri(android.content.Intent.URI_INTENT_SCHEME))
+                        }
+                    } catch (_: Exception) {
+                        token
+                    }
+                }
+            }
+            fun sanitizeTextActions(raw: String): String {
+                if (raw.isBlank()) return raw
+                return try {
+                    val arr = org.json.JSONArray(raw)
+                    val kept = org.json.JSONArray()
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        if (o.optString("type") == ActionType.OPEN_URL.name) {
+                            val t = o.optString("urlTemplate", "").trim().lowercase(java.util.Locale.ROOT)
+                            if (!t.startsWith("http://") && !t.startsWith("https://")) continue
+                        }
+                        kept.put(o)
+                    }
+                    // Everything dropped: return blank so the caller removes the
+                    // key and the built-in presets are re-seeded.
+                    if (kept.length() == 0 && arr.length() > 0) "" else kept.toString()
+                } catch (_: Exception) {
+                    raw
+                }
+            }
             prefs.edit {
                 // Clamp every imported int to the range its settings control
                 // accepts. Without this, a hand-edited or corrupt backup can
@@ -507,14 +552,15 @@ class PanelPreferences(context: Context) {
                 }
 
                 // Strings
-                readString(KEY_PANEL_APPS)?.let { putString(KEY_PANEL_APPS, it) }
+                readString(KEY_PANEL_APPS)?.let { putString(KEY_PANEL_APPS, sanitizePanelApps(it)) }
                 readString(KEY_PANEL_LABELS)?.let { putString(KEY_PANEL_LABELS, it) }
                 readString(KEY_CUSTOM_ITEMS)?.let { putString(KEY_CUSTOM_ITEMS, it) }
                 // A blank blob (written by old exports when the presets were
                 // never seeded) must not become a present-but-blank key:
                 // remove it so the next getTextActions() re-seeds the
                 // built-in presets instead of returning empty forever.
-                readString(KEY_TEXT_ACTIONS)?.let {
+                readString(KEY_TEXT_ACTIONS)?.let { rawActions ->
+                    val it = sanitizeTextActions(rawActions)
                     if (it.isBlank()) remove(KEY_TEXT_ACTIONS) else putString(KEY_TEXT_ACTIONS, it)
                 }
                 readString(KEY_GAME_APPS)?.let { putString(KEY_GAME_APPS, it) }
