@@ -1,0 +1,202 @@
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/AppearanceSettingsActivity.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/AppearanceSettingsActivity.kt
+index a5ce533..da78145 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/AppearanceSettingsActivity.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/AppearanceSettingsActivity.kt
+@@ -388,7 +388,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
+                 binding.root.showModernToast(getString(R.string.toast_accent_locked_origin))
+                 return@setOnClickListener
+             }
+-            openColorPicker(parseColorOrDefault(panelPrefs.accentColor, PanelPreferences.DEFAULT_ACCENT_COLOR)) { newColor ->
++            openColorPicker(parseColorOrDefault(panelPrefs.accentColor, PanelPreferences.DEFAULT_ACCENT_COLOR), hideAlpha = true) { newColor ->
+                 val hex = String.format("#%06X", (0xFFFFFF and newColor))
+                 panelPrefs.accentColor = hex
+                 loadCurrentSettings()
+@@ -405,7 +405,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
+                 binding.root.showModernToast(getString(R.string.toast_bg_locked_hyperos))
+                 return@setOnClickListener
+             }
+-            openColorPicker(parseColorOrDefault(panelPrefs.panelBackgroundColor, PanelPreferences.DEFAULT_PANEL_BG)) { newColor ->
++            openColorPicker(parseColorOrDefault(panelPrefs.panelBackgroundColor, PanelPreferences.DEFAULT_PANEL_BG), hideAlpha = true) { newColor ->
+                 val hex = String.format("#E6%06X", (0xFFFFFF and newColor))
+                 panelPrefs.panelBackgroundColor = hex
+                 loadCurrentSettings()
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/Extensions.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/Extensions.kt
+index e864c72..f78252f 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/Extensions.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/Extensions.kt
+@@ -518,7 +518,11 @@ fun Context.isAccessibilityServiceEnabled(): Boolean {
+  * Opens a modern color picker with manual Hex input support and visual sliders.
+  * Integrated into a seamless Material 3 Dialog using skydoves ColorPickerView.
+  */
+-fun Context.openColorPicker(initialColor: Int, onPick: (Int) -> Unit) {
++fun Context.openColorPicker(initialColorArg: Int, hideAlpha: Boolean = false, onPick: (Int) -> Unit) {
++    // hideAlpha: for settings that store only RGB (accent, panel background,
++    // where the callers apply their own alpha). Showing an alpha slider there
++    // let the user pick a transparency that was silently thrown away.
++    val initialColor = if (hideAlpha) initialColorArg or 0xFF000000.toInt() else initialColorArg
+     val rootLayout = android.widget.LinearLayout(this).apply {
+         orientation = android.widget.LinearLayout.VERTICAL
+         layoutParams = ViewGroup.LayoutParams(
+@@ -542,8 +546,13 @@ fun Context.openColorPicker(initialColor: Int, onPick: (Int) -> Unit) {
+     }
+ 
+     val hexEditText = com.google.android.material.textfield.TextInputEditText(hexInputLayout.context).apply {
+-        setText(String.format("#%08X", initialColor))
+-        filters = arrayOf(android.text.InputFilter.LengthFilter(9))
++        if (hideAlpha) {
++            setText(String.format("#%06X", 0xFFFFFF and initialColor))
++            filters = arrayOf(android.text.InputFilter.LengthFilter(7))
++        } else {
++            setText(String.format("#%08X", initialColor))
++            filters = arrayOf(android.text.InputFilter.LengthFilter(9))
++        }
+     }
+     hexInputLayout.addView(hexEditText)
+ 
+@@ -596,14 +605,14 @@ fun Context.openColorPicker(initialColor: Int, onPick: (Int) -> Unit) {
+     }
+ 
+     // Attach sliders to picker
+-    colorPickerView.attachAlphaSlider(alphaSlideBar)
++    if (!hideAlpha) colorPickerView.attachAlphaSlider(alphaSlideBar)
+     colorPickerView.attachBrightnessSlider(brightnessSlideBar)
+ 
+     // Assemble UI
+     rootLayout.addView(hexInputLayout)
+     rootLayout.addView(previewCard)
+     rootLayout.addView(colorPickerView)
+-    rootLayout.addView(alphaSlideBar)
++    if (!hideAlpha) rootLayout.addView(alphaSlideBar)
+     rootLayout.addView(brightnessSlideBar)
+ 
+     var isUpdatingFromPicker = false
+@@ -618,7 +627,7 @@ fun Context.openColorPicker(initialColor: Int, onPick: (Int) -> Unit) {
+ 
+             if (fromUser && !isUpdatingFromHex) {
+                 isUpdatingFromPicker = true
+-                val hexStr = "#" + envelope.hexCode
++                val hexStr = "#" + if (hideAlpha) envelope.hexCode.substring(2) else envelope.hexCode
+                 if (hexEditText.text.toString().uppercase() != hexStr) {
+                     hexEditText.setText(hexStr)
+                 }
+@@ -634,7 +643,8 @@ fun Context.openColorPicker(initialColor: Int, onPick: (Int) -> Unit) {
+             if (isUpdatingFromPicker) return
+             try {
+                 val colorStr = s.toString()
+-                val c = Color.parseColor(if (colorStr.startsWith("#")) colorStr else "#$colorStr")
++                val parsed = Color.parseColor(if (colorStr.startsWith("#")) colorStr else "#$colorStr")
++                val c = if (hideAlpha) parsed or 0xFF000000.toInt() else parsed
+                 currentColor = c
+                 previewCard.setCardBackgroundColor(c)
+ 
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/SecureSettingsDialog.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/SecureSettingsDialog.kt
+index 63d2a3d..85f3b0e 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/SecureSettingsDialog.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/SecureSettingsDialog.kt
+@@ -78,7 +78,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
+                     val packageName = requireContext().packageName
+                     val sh = "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"
+                     val process = rikka.shizuku.Shizuku.newProcess(arrayOf("sh", "-c", sh), null, null)
+-                    process.waitFor()
++                    waitBounded(process)
+                 } catch (e: Exception) {}
+                 withContext(Dispatchers.Main) { refreshAfterGrant() }
+             }
+@@ -286,13 +286,19 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
+                             if (rikka.shizuku.Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+                                 val sh = "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"
+                                 val process = rikka.shizuku.Shizuku.newProcess(arrayOf("sh", "-c", sh), null, null)
+-                                process.waitFor()
++                                waitBounded(process)
+                             } else {
+                                 withContext(Dispatchers.Main) {
+                                     rikka.shizuku.Shizuku.requestPermission(1001)
+                                 }
+                                 return@launch
+                             }
++                        } else {
++                            withContext(Dispatchers.Main) {
++                                context?.let {
++                                    Toast.makeText(it, R.string.toast_shizuku_not_running, Toast.LENGTH_LONG).show()
++                                }
++                            }
+                         }
+                     } catch (e: Exception) {}
+                     withContext(Dispatchers.Main) { refreshAfterGrant() }
+@@ -305,7 +311,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
+                             if (rikka.shizuku.Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+                                 val sh = "pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS"
+                                 val process = rikka.shizuku.Shizuku.newProcess(arrayOf("sh", "-c", sh), null, null)
+-                                process.waitFor()
++                                waitBounded(process)
+                             }
+                         }
+                     } catch (e: Exception) {}
+@@ -324,7 +330,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
+                         lifecycleScope.launch(Dispatchers.IO) {
+                             try {
+                                 val p = Runtime.getRuntime().exec(arrayOf("su", "-c", "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"))
+-                                p.waitFor()
++                                waitBounded(p)
+                             } catch (e: Exception) {}
+                             withContext(Dispatchers.Main) { refreshAfterGrant() }
+                         }
+@@ -335,7 +341,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
+                 lifecycleScope.launch(Dispatchers.IO) {
+                     try {
+                         val p = Runtime.getRuntime().exec(arrayOf("su", "-c", "pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS"))
+-                        p.waitFor()
++                        waitBounded(p)
+                     } catch (e: Exception) {}
+                     withContext(Dispatchers.Main) { refreshAfterGrant() }
+                 }
+@@ -469,6 +475,25 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
+      * permission status; the engineState collection above re-runs
+      * refreshUI again when the probe lands.
+      */
++    /**
++     * Waits for a pm grant/revoke process for at most 10 s, then destroys it.
++     * An unbounded waitFor() on the IO thread could hang forever if Shizuku or
++     * su stalled. Returns true only on a clean exit (code 0).
++     */
++    private fun waitBounded(process: Process): Boolean {
++        return try {
++            if (process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
++                process.exitValue() == 0
++            } else {
++                process.destroy()
++                false
++            }
++        } catch (_: Exception) {
++            try { process.destroy() } catch (_: Exception) {}
++            false
++        }
++    }
++
+     private fun refreshAfterGrant() {
+         AutomationManager.refresh(force = true)
+         refreshUI()
+diff --git a/app/src/main/res/values-es/strings.xml b/app/src/main/res/values-es/strings.xml
+index a1ca0db..8c595e0 100644
+--- a/app/src/main/res/values-es/strings.xml
++++ b/app/src/main/res/values-es/strings.xml
+@@ -254,6 +254,7 @@
+ 
+     <string name="toast_shortcut_sent">Solicitud enviada. Revisa tu pantalla de inicio.</string>
+     <string name="toast_launch_failed">No se pudo abrir este elemento</string>
++    <string name="toast_shizuku_not_running">Shizuku no se está ejecutando. Inicia Shizuku e inténtalo de nuevo.</string>
+     <string name="toast_launcher_no_shortcut">El lanzador no admite accesos directos</string>
+     <string name="toast_shortcut_added">Acceso directo añadido</string>
+     <string name="label_toggle_sidebar">Alternar Barra Lateral</string>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 01c2d55..3b8cee6 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -255,6 +255,7 @@
+ 
+     <string name="toast_shortcut_sent">Shortcut request sent. Please check your home screen.</string>
+     <string name="toast_launch_failed">Could not open this item</string>
++    <string name="toast_shizuku_not_running">Shizuku is not running. Start Shizuku and try again.</string>
+     <string name="toast_launcher_no_shortcut">Launcher does not support pinned shortcuts</string>
+     <string name="toast_shortcut_added">Shortcut added to home screen</string>
+     <string name="label_toggle_sidebar">Toggle Sidebar</string>
