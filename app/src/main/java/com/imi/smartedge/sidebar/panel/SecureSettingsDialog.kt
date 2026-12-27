@@ -79,7 +79,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
                     val sh = "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"
                     val process = rikka.shizuku.Shizuku.newProcess(arrayOf("sh", "-c", sh), null, null)
                     if (!waitBounded(process)) notifyGrantFailed()
-                } catch (e: Exception) {}
+                } catch (e: Exception) { notifyGrantFailed() }
                 withContext(Dispatchers.Main) { refreshAfterGrant() }
             }
         }
@@ -300,7 +300,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
                                 }
                             }
                         }
-                    } catch (e: Exception) {}
+                    } catch (e: Exception) { notifyGrantFailed() }
                     withContext(Dispatchers.Main) { refreshAfterGrant() }
                 }
             },
@@ -331,7 +331,7 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
                             try {
                                 val p = Runtime.getRuntime().exec(arrayOf("su", "-c", "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"))
                                 if (!waitBounded(p)) notifyGrantFailed()
-                            } catch (e: Exception) {}
+                            } catch (e: Exception) { notifyGrantFailed() }
                             withContext(Dispatchers.Main) { refreshAfterGrant() }
                         }
                     }
@@ -476,13 +476,13 @@ class SecureSettingsDialog : BottomSheetDialogFragment() {
      * refreshUI again when the probe lands.
      */
     /**
-     * Waits for a pm grant/revoke process for at most 10 s, then destroys it.
+     * Waits for a pm grant/revoke process for at most 15 s, then destroys it.
      * An unbounded waitFor() on the IO thread could hang forever if Shizuku or
      * su stalled. Returns true only on a clean exit (code 0).
      */
     private fun waitBounded(process: Process): Boolean {
         return try {
-            if (process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
+            if (process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)) {
                 process.exitValue() == 0
             } else {
                 process.destroy()
