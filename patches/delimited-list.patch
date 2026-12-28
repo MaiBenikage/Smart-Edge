@@ -1,0 +1,132 @@
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/DelimitedList.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/DelimitedList.kt
+new file mode 100644
+index 0000000..06f4394
+--- /dev/null
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/DelimitedList.kt
+@@ -0,0 +1,34 @@
++package com.imi.smartedge.sidebar.panel
++
++/**
++ * The comma-delimited list format PanelPreferences uses for its stored
++ * lists (panel apps, game apps, whitelist, issued shortcut IDs).
++ *
++ * Moved out of PanelPreferences unchanged so the facades can share it.
++ * The two bytes the format reserves ('\' and ',') are escaped on write and
++ * restored on read; [split] honours the backslash so only un-escaped commas
++ * separate tokens.
++ */
++internal object DelimitedList {
++    const val DELIMITER = ","
++
++    fun encode(s: String) = s.replace("\\", "\\\\").replace(",", "\\,")
++
++    fun decode(s: String) = s.replace("\\,", ",").replace("\\\\", "\\")
++
++    fun split(raw: String): List<String> {
++        val tokens = mutableListOf<String>()
++        val sb = StringBuilder()
++        var esc = false
++        for (c in raw) {
++            if (esc) { sb.append(c); esc = false }
++            else when (c) {
++                '\\' -> { sb.append(c); esc = true }
++                ','  -> { tokens += sb.toString(); sb.clear() }
++                else -> sb.append(c)
++            }
++        }
++        tokens += sb.toString()
++        return tokens
++    }
++}
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelPreferences.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelPreferences.kt
+index fed7e23..831cef9 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelPreferences.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelPreferences.kt
+@@ -205,7 +205,7 @@ class PanelPreferences(context: Context) {
+         // truth for the UUID shape, shared by the JSON decode path).
+         private val UUID_PATTERN get() = CustomItemJson.UUID_PATTERN
+ 
+-        private const val DELIMITER = ","
++        private const val DELIMITER = DelimitedList.DELIMITER
+ 
+         const val ACTION_NONE = 0
+         const val ACTION_OPEN_LAUNCHER = 1
+@@ -1305,8 +1305,8 @@ class PanelPreferences(context: Context) {
+     // extras (e.g. `i.tags=a,b,c;`). A bare `String.split(",")` would splice those
+     // tokens in two on read and silently corrupt the sidebar. We escape the two
+     // bytes that the format reserves ('\' and ',') on write, and reverse on read.
+-    private fun encodeDelim(s: String) = s.replace("\\", "\\\\").replace(",", "\\,")
+-    private fun decodeDelim(s: String) = s.replace("\\,", ",").replace("\\\\", "\\")
++    private fun encodeDelim(s: String) = DelimitedList.encode(s)
++    private fun decodeDelim(s: String) = DelimitedList.decode(s)
+ 
+     // Audit R5-fix — state-machine tokenizer. The previous `raw.split(",")`
+     // blindly severed the blob at every comma *including* commas inside the
+@@ -1314,21 +1314,7 @@ class PanelPreferences(context: Context) {
+     // destroyed before decodeDelim could ever see it. This walker honors the
+     // backslash so only UN-escaped commas split, leaving `\,` and `\\`
+     // intact inside each emitted token for decodeDelim to clean up.
+-    private fun splitDelim(raw: String): List<String> {
+-        val tokens = mutableListOf<String>()
+-        val sb = StringBuilder()
+-        var esc = false
+-        for (c in raw) {
+-            if (esc) { sb.append(c); esc = false }
+-            else when (c) {
+-                '\\' -> { sb.append(c); esc = true }
+-                ','  -> { tokens += sb.toString(); sb.clear() }
+-                else -> sb.append(c)
+-            }
+-        }
+-        tokens += sb.toString()
+-        return tokens
+-    }
++    private fun splitDelim(raw: String): List<String> = DelimitedList.split(raw)
+ 
+     fun getPanelApps(): List<String> {
+         val raw = prefs.getString(KEY_PANEL_APPS, "") ?: ""
+diff --git a/app/src/test/java/com/imi/smartedge/sidebar/panel/DelimitedListTest.kt b/app/src/test/java/com/imi/smartedge/sidebar/panel/DelimitedListTest.kt
+new file mode 100644
+index 0000000..cb700b0
+--- /dev/null
++++ b/app/src/test/java/com/imi/smartedge/sidebar/panel/DelimitedListTest.kt
+@@ -0,0 +1,39 @@
++package com.imi.smartedge.sidebar.panel
++
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++class DelimitedListTest {
++
++    private fun roundTrip(items: List<String>): List<String> {
++        val stored = items.joinToString(DelimitedList.DELIMITER) { DelimitedList.encode(it) }
++        return DelimitedList.split(stored).map { DelimitedList.decode(it) }
++    }
++
++    @Test fun plainItemsRoundTrip() {
++        val items = listOf("com.a.b", "com.c.d")
++        assertEquals(items, roundTrip(items))
++    }
++
++    @Test fun commaInsideItemSurvives() {
++        val items = listOf("intent:#Intent;i.tags=a,b,c;end", "com.x")
++        assertEquals(items, roundTrip(items))
++    }
++
++    @Test fun backslashInsideItemSurvives() {
++        val items = listOf("a\\b", "c\\,d", "e\\")
++        assertEquals(items, roundTrip(items))
++    }
++
++    @Test fun encodeEscapesBothReservedBytes() {
++        assertEquals("a\\,b\\\\c", DelimitedList.encode("a,b\\c"))
++    }
++
++    @Test fun splitOnlyBreaksOnUnescapedCommas() {
++        assertEquals(listOf("a\\,b", "c"), DelimitedList.split("a\\,b,c"))
++    }
++
++    @Test fun splitOfBlankGivesOneEmptyToken() {
++        assertEquals(listOf(""), DelimitedList.split(""))
++    }
++}
