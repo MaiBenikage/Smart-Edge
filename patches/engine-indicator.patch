@@ -181,7 +181,7 @@ index a8bf14c..4c4ca2f 100644
          }
 @@ -605,7 +606,7 @@ class FloatingPanelService : Service() {
          // cancelling its fade animation here drops the fade's end action
-         // (visibility = GONE), so a capture taken mid-fade restored it a
+         // (visibility = GONE), so a capture taken mid-fade restored it to a
          // visible alpha with no fade left to remove it.
 -        hideIndicatorNow()
 +        indicator.hideNow()
