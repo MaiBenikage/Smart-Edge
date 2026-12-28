@@ -277,6 +277,24 @@ class PanelPreferences(context: Context) {
         const val DEFAULT_SHOW_LOGS = false
         const val DEFAULT_BLUR_AMOUNT = 15
         const val DEFAULT_ANIM_SPEED = 400
+
+        // Allowed range of every bounded integer setting. The slider layouts,
+        // the getters and the backup import all use these, so they cannot drift.
+        val RANGE_RECENT_HISTORY_SIZE = 64..256
+        val RANGE_RECENT_MAX_COUNT = 4..20
+        val RANGE_PANEL_MAX_HEIGHT = 200..800
+        val RANGE_PICKER_MAX_HEIGHT = 300..800
+        val RANGE_PICKER_GAP = 0..100
+        val RANGE_BLUR_AMOUNT = 5..50
+        val RANGE_PANEL_OPACITY = 10..100
+        val RANGE_HANDLE_HEIGHT = 50..400
+        val RANGE_HANDLE_WIDTH = 5..50
+        val RANGE_HANDLE_OFFSET = -500..500
+        val RANGE_PANEL_COLUMNS = 1..2
+        val RANGE_PANEL_RADIUS = 0..60
+        val RANGE_PILL_WIDTH = 1..10
+        val RANGE_ANIM_SPEED = 0..1000
+        val RANGE_SENSITIVITY = 1..100
         const val DEFAULT_PICKER_ANIM = ANIM_TYPE_POPUP
         const val DEFAULT_PICKER_GAP = 20
         const val DEFAULT_HOME_BUTTON_STYLE = STYLE_POWER
@@ -550,6 +568,8 @@ class PanelPreferences(context: Context) {
                         putInt(key, obj.optInt(key, current).coerceIn(min, max))
                     }
                 }
+                fun putRangeClamped(key: String, current: Int, range: IntRange) =
+                    putIntClamped(key, current, range.first, range.last)
 
                 // Strings
                 readString(KEY_PANEL_APPS)?.let { putString(KEY_PANEL_APPS, sanitizePanelApps(it)) }
@@ -584,21 +604,21 @@ class PanelPreferences(context: Context) {
                 readString(KEY_APP_LANGUAGE)?.let { putString(KEY_APP_LANGUAGE, if (it == "es") "es" else "en") }
 
                 // Ints (clamped to each control's range)
-                putIntClamped(KEY_PANEL_OPACITY, panelOpacity, 10, 100)
-                putIntClamped(KEY_HANDLE_HEIGHT, handleHeight, 50, 400)
-                putIntClamped(KEY_HANDLE_WIDTH, handleWidth, 5, 50)
-                putIntClamped(KEY_HANDLE_OFFSET, handleVerticalOffset, -500, 500)
-                putIntClamped(KEY_PANEL_COLUMNS, panelColumns, 1, 2)
-                putIntClamped(KEY_PANEL_RADIUS, panelCornerRadius, 0, 60)
-                putIntClamped(KEY_PILL_WIDTH, pillWidth, 1, 10)
-                putIntClamped(KEY_BLUR_AMOUNT, blurAmount, 5, 50)
-                putIntClamped(KEY_ANIM_SPEED, animSpeed, 0, 1000)
-                putIntClamped(KEY_PICKER_GAP, pickerGap, 0, 100)
-                putIntClamped(KEY_PANEL_MAX_HEIGHT, panelMaxHeight, 200, 800)
-                putIntClamped(KEY_PICKER_MAX_HEIGHT, pickerMaxHeight, 300, 800)
+                putRangeClamped(KEY_PANEL_OPACITY, panelOpacity, RANGE_PANEL_OPACITY)
+                putRangeClamped(KEY_HANDLE_HEIGHT, handleHeight, RANGE_HANDLE_HEIGHT)
+                putRangeClamped(KEY_HANDLE_WIDTH, handleWidth, RANGE_HANDLE_WIDTH)
+                putRangeClamped(KEY_HANDLE_OFFSET, handleVerticalOffset, RANGE_HANDLE_OFFSET)
+                putRangeClamped(KEY_PANEL_COLUMNS, panelColumns, RANGE_PANEL_COLUMNS)
+                putRangeClamped(KEY_PANEL_RADIUS, panelCornerRadius, RANGE_PANEL_RADIUS)
+                putRangeClamped(KEY_PILL_WIDTH, pillWidth, RANGE_PILL_WIDTH)
+                putRangeClamped(KEY_BLUR_AMOUNT, blurAmount, RANGE_BLUR_AMOUNT)
+                putRangeClamped(KEY_ANIM_SPEED, animSpeed, RANGE_ANIM_SPEED)
+                putRangeClamped(KEY_PICKER_GAP, pickerGap, RANGE_PICKER_GAP)
+                putRangeClamped(KEY_PANEL_MAX_HEIGHT, panelMaxHeight, RANGE_PANEL_MAX_HEIGHT)
+                putRangeClamped(KEY_PICKER_MAX_HEIGHT, pickerMaxHeight, RANGE_PICKER_MAX_HEIGHT)
                 putIntClamped(KEY_APPS_RECENT_SPLIT_PERCENT, appsRecentSplitPercent, MIN_APPS_RECENT_SPLIT_PERCENT, MAX_APPS_RECENT_SPLIT_PERCENT)
-                putIntClamped(KEY_SLIDE_SENSITIVITY, slideSensitivity, 1, 100)
-                putIntClamped(KEY_SWIPE_SENSITIVITY, swipeSensitivity, 1, 100)
+                putRangeClamped(KEY_SLIDE_SENSITIVITY, slideSensitivity, RANGE_SENSITIVITY)
+                putRangeClamped(KEY_SWIPE_SENSITIVITY, swipeSensitivity, RANGE_SENSITIVITY)
                 putIntClamped(KEY_THEME_MODE, themeMode, MODE_SYSTEM, MODE_DARK)
                 putIntClamped(KEY_TAP_ACTION, tapAction, ACTION_NONE, ACTION_MOVE_HANDLE)
                 putIntClamped(KEY_DOUBLE_TAP_ACTION, doubleTapAction, ACTION_NONE, ACTION_MOVE_HANDLE)
@@ -608,8 +628,8 @@ class PanelPreferences(context: Context) {
                 putIntClamped(KEY_NOTCH_DOUBLE_TAP_ACTION, notchDoubleTapAction, ACTION_NONE, ACTION_MOVE_HANDLE)
                 putIntClamped(KEY_NOTCH_TRIPLE_TAP_ACTION, notchTripleTapAction, ACTION_NONE, ACTION_MOVE_HANDLE)
                 putIntClamped(KEY_NOTCH_LONG_PRESS_ACTION, notchLongPressAction, ACTION_NONE, ACTION_MOVE_HANDLE)
-                putIntClamped(KEY_RECENT_HISTORY_SIZE, recentHistorySize, 64, 256)
-                putIntClamped(KEY_RECENT_MAX_COUNT, recentMaxCount, 4, 20)
+                putRangeClamped(KEY_RECENT_HISTORY_SIZE, recentHistorySize, RANGE_RECENT_HISTORY_SIZE)
+                putRangeClamped(KEY_RECENT_MAX_COUNT, recentMaxCount, RANGE_RECENT_MAX_COUNT)
 
                 // Float
                 // Snap to the slider's 0.1 grid: the import clamp alone is
@@ -797,12 +817,12 @@ class PanelPreferences(context: Context) {
         // One range everywhere (64..256): the getter/import used to allow
         // 1..1024 while recordLaunch enforced 64..256, so a stored 32 or
         // 1024 was shown one way and enforced another.
-        get() = prefs.getInt(KEY_RECENT_HISTORY_SIZE, DEFAULT_RECENT_HISTORY_SIZE).coerceIn(64, 256)
-        set(value) = prefs.edit { putInt(KEY_RECENT_HISTORY_SIZE, value.coerceIn(64, 256)) }
+        get() = prefs.getInt(KEY_RECENT_HISTORY_SIZE, DEFAULT_RECENT_HISTORY_SIZE).coerceIn(RANGE_RECENT_HISTORY_SIZE)
+        set(value) = prefs.edit { putInt(KEY_RECENT_HISTORY_SIZE, value.coerceIn(RANGE_RECENT_HISTORY_SIZE)) }
 
     /** How many top apps to show in the Recent section: 4..20. */
     var recentMaxCount: Int
-        get() = prefs.getInt(KEY_RECENT_MAX_COUNT, DEFAULT_RECENT_MAX_COUNT).coerceIn(4, 20)
+        get() = prefs.getInt(KEY_RECENT_MAX_COUNT, DEFAULT_RECENT_MAX_COUNT).coerceIn(RANGE_RECENT_MAX_COUNT)
         set(value) = prefs.edit { putInt(KEY_RECENT_MAX_COUNT, value) }
 
     /** JSON array of package names (bounded FIFO history). Runtime data. */
@@ -870,7 +890,7 @@ class PanelPreferences(context: Context) {
         set(value) = prefs.edit { putBoolean(KEY_SHOW_NOTIFICATION_APPS, value) }
 
     var panelMaxHeight: Int
-        get() = prefs.getInt(KEY_PANEL_MAX_HEIGHT, 350).coerceIn(200, 800)
+        get() = prefs.getInt(KEY_PANEL_MAX_HEIGHT, 350).coerceIn(RANGE_PANEL_MAX_HEIGHT)
         set(value) = prefs.edit { putInt(KEY_PANEL_MAX_HEIGHT, value) }
 
     /**
@@ -891,7 +911,7 @@ class PanelPreferences(context: Context) {
         }
 
     var pickerMaxHeight: Int
-        get() = prefs.getInt(KEY_PICKER_MAX_HEIGHT, 450).coerceIn(300, 800)
+        get() = prefs.getInt(KEY_PICKER_MAX_HEIGHT, 450).coerceIn(RANGE_PICKER_MAX_HEIGHT)
         set(value) = prefs.edit { putInt(KEY_PICKER_MAX_HEIGHT, value) }
 
     var pillColor: String
@@ -961,7 +981,7 @@ class PanelPreferences(context: Context) {
         set(value) = prefs.edit { putString(KEY_HOME_BUTTON_STYLE, value) }
 
     var pickerGap: Int
-        get() = prefs.getInt(KEY_PICKER_GAP, DEFAULT_PICKER_GAP).coerceIn(0, 100)
+        get() = prefs.getInt(KEY_PICKER_GAP, DEFAULT_PICKER_GAP).coerceIn(RANGE_PICKER_GAP)
         set(value) = prefs.edit { putInt(KEY_PICKER_GAP, value) }
 
     var useCustomAccent: Boolean
@@ -1057,39 +1077,39 @@ class PanelPreferences(context: Context) {
         set(value) = prefs.edit { putBoolean(KEY_BLUR_ENABLED, value) }
 
     var blurAmount: Int
-        get() = prefs.getInt(KEY_BLUR_AMOUNT, DEFAULT_BLUR_AMOUNT).coerceIn(5, 50)
+        get() = prefs.getInt(KEY_BLUR_AMOUNT, DEFAULT_BLUR_AMOUNT).coerceIn(RANGE_BLUR_AMOUNT)
         set(value) = prefs.edit { putInt(KEY_BLUR_AMOUNT, value) }
 
     var panelOpacity: Int
-        get() = prefs.getInt(KEY_PANEL_OPACITY, DEFAULT_OPACITY).coerceIn(10, 100)
+        get() = prefs.getInt(KEY_PANEL_OPACITY, DEFAULT_OPACITY).coerceIn(RANGE_PANEL_OPACITY)
         set(value) = prefs.edit { putInt(KEY_PANEL_OPACITY, value) }
 
     var handleHeight: Int
-        get() = prefs.getInt(KEY_HANDLE_HEIGHT, DEFAULT_HANDLE_HEIGHT).coerceIn(50, 400)
+        get() = prefs.getInt(KEY_HANDLE_HEIGHT, DEFAULT_HANDLE_HEIGHT).coerceIn(RANGE_HANDLE_HEIGHT)
         set(value) = prefs.edit { putInt(KEY_HANDLE_HEIGHT, value) }
 
     var handleWidth: Int
-        get() = prefs.getInt(KEY_HANDLE_WIDTH, DEFAULT_HANDLE_WIDTH).coerceIn(5, 50)
+        get() = prefs.getInt(KEY_HANDLE_WIDTH, DEFAULT_HANDLE_WIDTH).coerceIn(RANGE_HANDLE_WIDTH)
         set(value) = prefs.edit { putInt(KEY_HANDLE_WIDTH, value) }
 
     var handleVerticalOffset: Int
-        get() = prefs.getInt(KEY_HANDLE_OFFSET, DEFAULT_HANDLE_OFFSET).coerceIn(-500, 500)
-        set(value) = prefs.edit { putInt(KEY_HANDLE_OFFSET, value.coerceIn(-500, 500)) }
+        get() = prefs.getInt(KEY_HANDLE_OFFSET, DEFAULT_HANDLE_OFFSET).coerceIn(RANGE_HANDLE_OFFSET)
+        set(value) = prefs.edit { putInt(KEY_HANDLE_OFFSET, value.coerceIn(RANGE_HANDLE_OFFSET)) }
 
     var accentColor: String
         get() = prefs.getString(KEY_ACCENT_COLOR, DEFAULT_ACCENT_COLOR) ?: DEFAULT_ACCENT_COLOR
         set(value) = prefs.edit { putString(KEY_ACCENT_COLOR, value) }
 
     var panelColumns: Int
-        get() = (prefs.getInt(KEY_PANEL_COLUMNS, DEFAULT_PANEL_COLS)).coerceIn(1, 2)
-        set(value) = prefs.edit { putInt(KEY_PANEL_COLUMNS, value.coerceIn(1, 2)) }
+        get() = (prefs.getInt(KEY_PANEL_COLUMNS, DEFAULT_PANEL_COLS)).coerceIn(RANGE_PANEL_COLUMNS)
+        set(value) = prefs.edit { putInt(KEY_PANEL_COLUMNS, value.coerceIn(RANGE_PANEL_COLUMNS)) }
 
     var uiTheme: String
         get() = prefs.getString(KEY_UI_THEME, DEFAULT_THEME) ?: DEFAULT_THEME
         set(value) = prefs.edit { putString(KEY_UI_THEME, value) }
 
     var panelCornerRadius: Int
-        get() = prefs.getInt(KEY_PANEL_RADIUS, DEFAULT_PANEL_RADIUS).coerceIn(0, 60)
+        get() = prefs.getInt(KEY_PANEL_RADIUS, DEFAULT_PANEL_RADIUS).coerceIn(RANGE_PANEL_RADIUS)
         set(value) = prefs.edit { putInt(KEY_PANEL_RADIUS, value) }
 
     var panelBackgroundColor: String
@@ -1101,7 +1121,7 @@ class PanelPreferences(context: Context) {
         set(value) = prefs.edit { putBoolean(KEY_HIDE_BG, value) }
 
     var pillWidth: Int
-        get() = prefs.getInt(KEY_PILL_WIDTH, DEFAULT_PILL_WIDTH).coerceIn(1, 10)
+        get() = prefs.getInt(KEY_PILL_WIDTH, DEFAULT_PILL_WIDTH).coerceIn(RANGE_PILL_WIDTH)
         set(value) = prefs.edit { putInt(KEY_PILL_WIDTH, value) }
 
     var showTools: Boolean
@@ -1113,7 +1133,7 @@ class PanelPreferences(context: Context) {
         set(value) = prefs.edit { putBoolean(KEY_SHOW_LOGS, value) }
 
     var animSpeed: Int
-        get() = prefs.getInt(KEY_ANIM_SPEED, DEFAULT_ANIM_SPEED).coerceIn(0, 1000)
+        get() = prefs.getInt(KEY_ANIM_SPEED, DEFAULT_ANIM_SPEED).coerceIn(RANGE_ANIM_SPEED)
         set(value) = prefs.edit { putInt(KEY_ANIM_SPEED, value) }
 
     var pickerAnimType: String
@@ -1146,11 +1166,11 @@ class PanelPreferences(context: Context) {
         set(value) = prefs.edit { putBoolean(KEY_SLIDE_VOLUME_ENABLED, value) }
 
     var slideSensitivity: Int
-        get() = prefs.getInt(KEY_SLIDE_SENSITIVITY, DEFAULT_SLIDE_SENSITIVITY).coerceIn(1, 100)
+        get() = prefs.getInt(KEY_SLIDE_SENSITIVITY, DEFAULT_SLIDE_SENSITIVITY).coerceIn(RANGE_SENSITIVITY)
         set(value) = prefs.edit { putInt(KEY_SLIDE_SENSITIVITY, value) }
 
     var swipeSensitivity: Int
-        get() = prefs.getInt(KEY_SWIPE_SENSITIVITY, DEFAULT_SWIPE_SENSITIVITY).coerceIn(1, 100)
+        get() = prefs.getInt(KEY_SWIPE_SENSITIVITY, DEFAULT_SWIPE_SENSITIVITY).coerceIn(RANGE_SENSITIVITY)
         set(value) = prefs.edit { putInt(KEY_SWIPE_SENSITIVITY, value) }
 
     var useAutomationForGestures: Boolean
