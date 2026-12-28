@@ -102,6 +102,9 @@ def backup_table() -> str:
         rows.append((val(m.group(1)), "string (enum)", f"one of {allowed}"))
     for m in re.finditer(r"putIntClamped\((\w+),\s*\w+,\s*([\w-]+),\s*([\w-]+)\)", body):
         rows.append((val(m.group(1)), "int", f"clamped to {val(m.group(2))}..{val(m.group(3))}"))
+    ranges = dict(re.findall(r"val\s+(RANGE_\w+)\s*=\s*(-?\d+\.\.-?\d+)", text))
+    for m in re.finditer(r"putRangeClamped\((\w+),\s*\w+,\s*(RANGE_\w+)\)", body):
+        rows.append((val(m.group(1)), "int", f"clamped to {ranges[m.group(2)]}"))
     for m in re.finditer(r"putBoolIfPresent\((\w+),", body):
         rows.append((val(m.group(1)), "bool", ""))
     if "KEY_SCALE_FACTOR" in body:
