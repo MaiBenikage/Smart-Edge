@@ -205,7 +205,7 @@ class PanelPreferences(context: Context) {
         // truth for the UUID shape, shared by the JSON decode path).
         private val UUID_PATTERN get() = CustomItemJson.UUID_PATTERN
 
-        private const val DELIMITER = ","
+        private const val DELIMITER = DelimitedList.DELIMITER
 
         const val ACTION_NONE = 0
         const val ACTION_OPEN_LAUNCHER = 1
@@ -1305,8 +1305,8 @@ class PanelPreferences(context: Context) {
     // extras (e.g. `i.tags=a,b,c;`). A bare `String.split(",")` would splice those
     // tokens in two on read and silently corrupt the sidebar. We escape the two
     // bytes that the format reserves ('\' and ',') on write, and reverse on read.
-    private fun encodeDelim(s: String) = s.replace("\\", "\\\\").replace(",", "\\,")
-    private fun decodeDelim(s: String) = s.replace("\\,", ",").replace("\\\\", "\\")
+    private fun encodeDelim(s: String) = DelimitedList.encode(s)
+    private fun decodeDelim(s: String) = DelimitedList.decode(s)
 
     // Audit R5-fix — state-machine tokenizer. The previous `raw.split(",")`
     // blindly severed the blob at every comma *including* commas inside the
@@ -1314,21 +1314,7 @@ class PanelPreferences(context: Context) {
     // destroyed before decodeDelim could ever see it. This walker honors the
     // backslash so only UN-escaped commas split, leaving `\,` and `\\`
     // intact inside each emitted token for decodeDelim to clean up.
-    private fun splitDelim(raw: String): List<String> {
-        val tokens = mutableListOf<String>()
-        val sb = StringBuilder()
-        var esc = false
-        for (c in raw) {
-            if (esc) { sb.append(c); esc = false }
-            else when (c) {
-                '\\' -> { sb.append(c); esc = true }
-                ','  -> { tokens += sb.toString(); sb.clear() }
-                else -> sb.append(c)
-            }
-        }
-        tokens += sb.toString()
-        return tokens
-    }
+    private fun splitDelim(raw: String): List<String> = DelimitedList.split(raw)
 
     fun getPanelApps(): List<String> {
         val raw = prefs.getString(KEY_PANEL_APPS, "") ?: ""
