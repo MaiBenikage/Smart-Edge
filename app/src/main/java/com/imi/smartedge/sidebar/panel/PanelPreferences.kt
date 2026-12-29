@@ -16,6 +16,9 @@ class PanelPreferences(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    /** Issued shortcut IDs (see [issueShortcutId]); shares [prefs]. */
+    private val shortcutIds = ShortcutIdStore(prefs)
+
     companion object {
         const val PREFS_NAME = "side_panel_prefs"
 
@@ -62,16 +65,12 @@ class PanelPreferences(context: Context) {
         /** Lock for the first-read generation of [shortcutToken]. */
         private val shortcutTokenLock = Any()
 
-        /** Lock for the read-modify-write on the issued-shortcut-ID set. */
-        private val issuedShortcutIdsLock = Any()
-
         private const val KEY_PANEL_APPS = "panel_apps"
         private const val KEY_PANEL_SEEDED = "panel_seeded"
         private const val KEY_SETUP_COMPLETED_V2 = "setup_completed_v2"
         private const val KEY_SERVICE_ENABLED = "service_enabled"
         private const val KEY_SHORTCUT_TOKEN = "shortcut_token"
         private const val KEY_PANEL_LABELS = "panel_item_labels"
-        private const val KEY_ISSUED_SHORTCUT_IDS = "issued_shortcut_ids"
         private const val KEY_PANEL_SIDE = "panel_side"
         private const val KEY_AUTO_START = "auto_start"
         private const val KEY_SHOW_PILL = "show_pill"
@@ -1780,26 +1779,10 @@ class PanelPreferences(context: Context) {
      * bound. Stored as a delimited string like the other lists in this
      * file.
      */
-    fun issueShortcutId(): String {
-        val id = java.util.UUID.randomUUID().toString()
-        synchronized(issuedShortcutIdsLock) {
-            val ids = getIssuedShortcutIds().toList().takeLast(63) + id
-            prefs.edit { putString(KEY_ISSUED_SHORTCUT_IDS, ids.joinToString(DELIMITER) { encodeDelim(it) }) }
-        }
-        return id
-    }
+    fun issueShortcutId(): String = shortcutIds.issue()
 
     /** True when [id] is one this install issued (see [issueShortcutId]). */
-    fun isIssuedShortcutId(id: String?): Boolean {
-        if (id.isNullOrBlank()) return false
-        return getIssuedShortcutIds().contains(id)
-    }
-
-    private fun getIssuedShortcutIds(): Set<String> {
-        val raw = prefs.getString(KEY_ISSUED_SHORTCUT_IDS, "") ?: ""
-        if (raw.isBlank()) return emptySet()
-        return splitDelim(raw).filter { it.isNotBlank() }.map { decodeDelim(it) }.toSet()
-    }
+    fun isIssuedShortcutId(id: String?): Boolean = shortcutIds.isIssued(id)
 
     fun getGameApps(): List<String> {
         val raw = prefs.getString(KEY_GAME_APPS, "") ?: ""
