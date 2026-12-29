@@ -1,0 +1,176 @@
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelPreferences.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelPreferences.kt
+index 831cef9..7fa692f 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelPreferences.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelPreferences.kt
+@@ -16,6 +16,9 @@ class PanelPreferences(context: Context) {
+     private val prefs: SharedPreferences =
+         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+ 
++    /** Issued shortcut IDs (see [issueShortcutId]); shares [prefs]. */
++    private val shortcutIds = ShortcutIdStore(prefs)
++
+     companion object {
+         const val PREFS_NAME = "side_panel_prefs"
+ 
+@@ -62,16 +65,12 @@ class PanelPreferences(context: Context) {
+         /** Lock for the first-read generation of [shortcutToken]. */
+         private val shortcutTokenLock = Any()
+ 
+-        /** Lock for the read-modify-write on the issued-shortcut-ID set. */
+-        private val issuedShortcutIdsLock = Any()
+-
+         private const val KEY_PANEL_APPS = "panel_apps"
+         private const val KEY_PANEL_SEEDED = "panel_seeded"
+         private const val KEY_SETUP_COMPLETED_V2 = "setup_completed_v2"
+         private const val KEY_SERVICE_ENABLED = "service_enabled"
+         private const val KEY_SHORTCUT_TOKEN = "shortcut_token"
+         private const val KEY_PANEL_LABELS = "panel_item_labels"
+-        private const val KEY_ISSUED_SHORTCUT_IDS = "issued_shortcut_ids"
+         private const val KEY_PANEL_SIDE = "panel_side"
+         private const val KEY_AUTO_START = "auto_start"
+         private const val KEY_SHOW_PILL = "show_pill"
+@@ -1780,26 +1779,10 @@ class PanelPreferences(context: Context) {
+      * bound. Stored as a delimited string like the other lists in this
+      * file.
+      */
+-    fun issueShortcutId(): String {
+-        val id = java.util.UUID.randomUUID().toString()
+-        synchronized(issuedShortcutIdsLock) {
+-            val ids = getIssuedShortcutIds().toList().takeLast(63) + id
+-            prefs.edit { putString(KEY_ISSUED_SHORTCUT_IDS, ids.joinToString(DELIMITER) { encodeDelim(it) }) }
+-        }
+-        return id
+-    }
++    fun issueShortcutId(): String = shortcutIds.issue()
+ 
+     /** True when [id] is one this install issued (see [issueShortcutId]). */
+-    fun isIssuedShortcutId(id: String?): Boolean {
+-        if (id.isNullOrBlank()) return false
+-        return getIssuedShortcutIds().contains(id)
+-    }
+-
+-    private fun getIssuedShortcutIds(): Set<String> {
+-        val raw = prefs.getString(KEY_ISSUED_SHORTCUT_IDS, "") ?: ""
+-        if (raw.isBlank()) return emptySet()
+-        return splitDelim(raw).filter { it.isNotBlank() }.map { decodeDelim(it) }.toSet()
+-    }
++    fun isIssuedShortcutId(id: String?): Boolean = shortcutIds.isIssued(id)
+ 
+     fun getGameApps(): List<String> {
+         val raw = prefs.getString(KEY_GAME_APPS, "") ?: ""
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/ShortcutIdStore.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/ShortcutIdStore.kt
+new file mode 100644
+index 0000000..73328ef
+--- /dev/null
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/ShortcutIdStore.kt
+@@ -0,0 +1,47 @@
++package com.imi.smartedge.sidebar.panel
++
++import android.content.SharedPreferences
++import androidx.core.content.edit
++
++/**
++ * The set of home-screen shortcut IDs this install issued through
++ * ToggleActivity's ACTION_CREATE_SHORTCUT flow. See
++ * [PanelPreferences.issueShortcutId] for why the set exists.
++ *
++ * Moved out of PanelPreferences unchanged. It reads and writes the same
++ * `side_panel_prefs` file through the [SharedPreferences] it is given, under
++ * the same key, so stored data and the backup are unaffected.
++ */
++internal class ShortcutIdStore(private val prefs: SharedPreferences) {
++
++    companion object {
++        /**
++         * Lock for the read-modify-write on the issued-shortcut-ID set. It is
++         * shared by every instance (PanelPreferences is created freshly in
++         * many places), exactly as it was inside PanelPreferences' companion.
++         */
++        private val lock = Any()
++
++        private const val KEY_ISSUED_SHORTCUT_IDS = "issued_shortcut_ids"
++    }
++
++    fun issue(): String {
++        val id = java.util.UUID.randomUUID().toString()
++        synchronized(lock) {
++            val ids = issued().toList().takeLast(63) + id
++            prefs.edit { putString(KEY_ISSUED_SHORTCUT_IDS, ids.joinToString(DelimitedList.DELIMITER) { DelimitedList.encode(it) }) }
++        }
++        return id
++    }
++
++    fun isIssued(id: String?): Boolean {
++        if (id.isNullOrBlank()) return false
++        return issued().contains(id)
++    }
++
++    private fun issued(): Set<String> {
++        val raw = prefs.getString(KEY_ISSUED_SHORTCUT_IDS, "") ?: ""
++        if (raw.isBlank()) return emptySet()
++        return DelimitedList.split(raw).filter { it.isNotBlank() }.map { DelimitedList.decode(it) }.toSet()
++    }
++}
+diff --git a/app/src/test/java/com/imi/smartedge/sidebar/panel/ShortcutIdStoreTest.kt b/app/src/test/java/com/imi/smartedge/sidebar/panel/ShortcutIdStoreTest.kt
+new file mode 100644
+index 0000000..7cdf156
+--- /dev/null
++++ b/app/src/test/java/com/imi/smartedge/sidebar/panel/ShortcutIdStoreTest.kt
+@@ -0,0 +1,57 @@
++package com.imi.smartedge.sidebar.panel
++
++import android.content.Context
++import androidx.test.core.app.ApplicationProvider
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++
++/** Pins what the issued-shortcut-ID set does today. */
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [34])
++class ShortcutIdStoreTest {
++
++    private val context: Context = ApplicationProvider.getApplicationContext()
++    private val prefs = context.getSharedPreferences("side_panel_prefs", Context.MODE_PRIVATE)
++
++    @Test fun issuedIdIsRecognised() {
++        val store = ShortcutIdStore(prefs)
++        val id = store.issue()
++        assertTrue(store.isIssued(id))
++    }
++
++    @Test fun unknownNullAndBlankAreRejected() {
++        val store = ShortcutIdStore(prefs)
++        store.issue()
++        assertFalse(store.isIssued("not-issued"))
++        assertFalse(store.isIssued(null))
++        assertFalse(store.isIssued(""))
++        assertFalse(store.isIssued("  "))
++    }
++
++    @Test fun setIsCappedAtNewest64() {
++        val store = ShortcutIdStore(prefs)
++        val ids = (1..70).map { store.issue() }
++        assertFalse(store.isIssued(ids.first()))
++        assertFalse(store.isIssued(ids[5]))
++        assertTrue(store.isIssued(ids[6]))
++        assertTrue(store.isIssued(ids.last()))
++        val stored = prefs.getString("issued_shortcut_ids", "") ?: ""
++        assertEquals(64, DelimitedList.split(stored).size)
++    }
++
++    @Test fun anotherInstanceOnSamePrefsSeesTheIds() {
++        val id = ShortcutIdStore(prefs).issue()
++        assertTrue(ShortcutIdStore(prefs).isIssued(id))
++        assertTrue(PanelPreferences(context).isIssuedShortcutId(id))
++    }
++
++    @Test fun panelPreferencesDelegatesToTheSameStorage() {
++        val id = PanelPreferences(context).issueShortcutId()
++        assertTrue(ShortcutIdStore(prefs).isIssued(id))
++    }
++}
