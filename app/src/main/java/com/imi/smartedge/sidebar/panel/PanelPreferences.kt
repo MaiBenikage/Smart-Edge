@@ -18,6 +18,7 @@ class PanelPreferences(context: Context) {
 
     /** Issued shortcut IDs (see [issueShortcutId]); shares [prefs]. */
     private val shortcutIds = ShortcutIdStore(prefs)
+    private val recents = RecentsStore(prefs)
 
     companion object {
         const val PREFS_NAME = "side_panel_prefs"
@@ -124,13 +125,13 @@ class PanelPreferences(context: Context) {
         private const val KEY_SHOW_NOTIFICATION_APPS = "show_notification_apps"
         private const val KEY_REMEMBER_SCROLL = "remember_scroll"
         // --- Recent apps (sidebar "Recent" section) ---
-        private const val KEY_RECENT_ENABLED = "recent_enabled"
-        private const val KEY_RECENT_HISTORY_SIZE = "recent_history_size"
-        private const val KEY_RECENT_MAX_COUNT = "recent_max_count"
-        private const val KEY_RECENT_HISTORY = "recent_history_json"
-        private const val KEY_RECENT_LAST_PACKAGE = "recent_last_package"
-        private const val KEY_RECENT_LAST_TIME = "recent_last_time"
-        private const val KEY_RECENT_LAST_SOURCE = "recent_last_source"
+        internal const val KEY_RECENT_ENABLED = "recent_enabled"
+        internal const val KEY_RECENT_HISTORY_SIZE = "recent_history_size"
+        internal const val KEY_RECENT_MAX_COUNT = "recent_max_count"
+        internal const val KEY_RECENT_HISTORY = "recent_history_json"
+        internal const val KEY_RECENT_LAST_PACKAGE = "recent_last_package"
+        internal const val KEY_RECENT_LAST_TIME = "recent_last_time"
+        internal const val KEY_RECENT_LAST_SOURCE = "recent_last_source"
         private const val KEY_AUTO_SHOW_KEYBOARD = "auto_show_keyboard"
         private const val KEY_SIDEBAR_SCROLL = "last_sidebar_scroll"
         private const val KEY_SIDEBAR_SCROLL_POS = "last_sidebar_scroll_pos"
@@ -808,59 +809,45 @@ class PanelPreferences(context: Context) {
 
     // ── Recent apps (sidebar "Recent" section) ───────────────────────────────
     var recentEnabled: Boolean
-        get() = prefs.getBoolean(KEY_RECENT_ENABLED, DEFAULT_RECENT_ENABLED)
-        set(value) = prefs.edit { putBoolean(KEY_RECENT_ENABLED, value) }
+        get() = recents.enabled
+        set(value) { recents.enabled = value }
 
     /** How many launch events to keep in history: 64 / 128 / 256. */
     var recentHistorySize: Int
-        // One range everywhere (64..256): the getter/import used to allow
-        // 1..1024 while recordLaunch enforced 64..256, so a stored 32 or
-        // 1024 was shown one way and enforced another.
-        get() = prefs.getInt(KEY_RECENT_HISTORY_SIZE, DEFAULT_RECENT_HISTORY_SIZE).coerceIn(RANGE_RECENT_HISTORY_SIZE)
-        set(value) = prefs.edit { putInt(KEY_RECENT_HISTORY_SIZE, value.coerceIn(RANGE_RECENT_HISTORY_SIZE)) }
+        get() = recents.historySize
+        set(value) { recents.historySize = value }
 
     /** How many top apps to show in the Recent section: 4..20. */
     var recentMaxCount: Int
-        get() = prefs.getInt(KEY_RECENT_MAX_COUNT, DEFAULT_RECENT_MAX_COUNT).coerceIn(RANGE_RECENT_MAX_COUNT)
-        set(value) = prefs.edit { putInt(KEY_RECENT_MAX_COUNT, value) }
+        get() = recents.maxCount
+        set(value) { recents.maxCount = value }
 
     /** JSON array of package names (bounded FIFO history). Runtime data. */
     var recentHistoryJson: String
-        get() = prefs.getString(KEY_RECENT_HISTORY, "[]") ?: "[]"
-        set(value) = prefs.edit { putString(KEY_RECENT_HISTORY, value) }
+        get() = recents.historyJson
+        set(value) { recents.historyJson = value }
 
     /** Debounce helpers so one launch isn't recorded twice. Runtime data. */
     var recentLastPackage: String
-        get() = prefs.getString(KEY_RECENT_LAST_PACKAGE, "") ?: ""
-        set(value) = prefs.edit { putString(KEY_RECENT_LAST_PACKAGE, value) }
+        get() = recents.lastPackage
+        set(value) { recents.lastPackage = value }
 
     var recentLastTime: Long
-        get() = prefs.getLong(KEY_RECENT_LAST_TIME, 0L)
-        set(value) = prefs.edit { putLong(KEY_RECENT_LAST_TIME, value) }
+        get() = recents.lastTime
+        set(value) { recents.lastTime = value }
 
     /** Which source recorded the last launch ("click" / "a11y"). Runtime data. */
     var recentLastSource: String
-        get() = prefs.getString(KEY_RECENT_LAST_SOURCE, "") ?: ""
-        set(value) = prefs.edit { putString(KEY_RECENT_LAST_SOURCE, value) }
+        get() = recents.lastSource
+        set(value) { recents.lastSource = value }
 
     /**
      * Persist a recorded launch atomically in a single SharedPreferences
-     * edit: history JSON + last package/time/source together. The old
-     * path wrote each of the four values in its own `prefs.edit { }`
-     * (four async disk-write enqueues per launch, on the accessibility
-     * thread), so a kill between writes left history and debounce state
-     * inconsistent. Use this from [RecentAppsManager.recordLaunch].
+     * edit: history JSON + last package/time/source together. Use this from
+     * [RecentAppsManager.recordLaunch].
      */
-    fun saveRecentLaunch(history: List<String>, pkg: String, time: Long, source: String) {
-        val arr = org.json.JSONArray()
-        for (item in history) arr.put(item)
-        prefs.edit {
-            putString(KEY_RECENT_HISTORY, arr.toString())
-            putString(KEY_RECENT_LAST_PACKAGE, pkg)
-            putLong(KEY_RECENT_LAST_TIME, time)
-            putString(KEY_RECENT_LAST_SOURCE, source)
-        }
-    }
+    fun saveRecentLaunch(history: List<String>, pkg: String, time: Long, source: String) =
+        recents.saveLaunch(history, pkg, time, source)
 
     var lastSidebarScroll: Int
         get() = prefs.getInt(KEY_SIDEBAR_SCROLL, 0)
