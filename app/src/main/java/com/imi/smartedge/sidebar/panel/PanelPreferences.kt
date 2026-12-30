@@ -19,6 +19,7 @@ class PanelPreferences(context: Context) {
     /** Issued shortcut IDs (see [issueShortcutId]); shares [prefs]. */
     private val shortcutIds = ShortcutIdStore(prefs)
     private val recents = RecentsStore(prefs)
+    private val panelApps = PanelAppsStore(prefs)
 
     companion object {
         const val PREFS_NAME = "side_panel_prefs"
@@ -66,12 +67,12 @@ class PanelPreferences(context: Context) {
         /** Lock for the first-read generation of [shortcutToken]. */
         private val shortcutTokenLock = Any()
 
-        private const val KEY_PANEL_APPS = "panel_apps"
-        private const val KEY_PANEL_SEEDED = "panel_seeded"
+        internal const val KEY_PANEL_APPS = "panel_apps"
+        internal const val KEY_PANEL_SEEDED = "panel_seeded"
         private const val KEY_SETUP_COMPLETED_V2 = "setup_completed_v2"
         private const val KEY_SERVICE_ENABLED = "service_enabled"
         private const val KEY_SHORTCUT_TOKEN = "shortcut_token"
-        private const val KEY_PANEL_LABELS = "panel_item_labels"
+        internal const val KEY_PANEL_LABELS = "panel_item_labels"
         private const val KEY_PANEL_SIDE = "panel_side"
         private const val KEY_AUTO_START = "auto_start"
         private const val KEY_SHOW_PILL = "show_pill"
@@ -1243,15 +1244,10 @@ class PanelPreferences(context: Context) {
         }
     }
 
-    /**
-     * Whether the first-run sidebar seeding has happened. The seed (top 5
-     * apps) runs only once: without this, a user who deliberately unpins
-     * everything gets 5 apps re-pinned on the next service start or
-     * refresh, making an empty sidebar impossible.
-     */
+    /** Whether the first-run sidebar seeding has happened (see [PanelAppsStore.seeded]). */
     var panelSeeded: Boolean
-        get() = prefs.getBoolean(KEY_PANEL_SEEDED, false)
-        set(value) = prefs.edit { putBoolean(KEY_PANEL_SEEDED, value) }
+        get() = panelApps.seeded
+        set(value) { panelApps.seeded = value }
 
     /**
      * Shared logic for starting/stopping the sidebar service.
@@ -1302,157 +1298,27 @@ class PanelPreferences(context: Context) {
     // intact inside each emitted token for decodeDelim to clean up.
     private fun splitDelim(raw: String): List<String> = DelimitedList.split(raw)
 
-    fun getPanelApps(): List<String> {
-        val raw = prefs.getString(KEY_PANEL_APPS, "") ?: ""
-        return if (raw.isBlank()) emptyList()
-        else splitDelim(raw)
-            .filter { it.isNotBlank() }
-            .map { decodeDelim(it) }
-            .distinct()
-    }
+    fun getPanelApps(): List<String> = panelApps.getApps()
 
-    fun setPanelApps(identifiers: List<String>) {
-        // Audit fix: read-modify-write on the panel list must be atomic
-        // across PanelPreferences instances. Every caller (service,
-        // picker, settings) creates its own instance, so an instance
-        // lock would not protect anything; PANEL_APPS_LOCK is shared
-        // (companion object) and synchronized() is re-entrant, so addApp/
-        // removeApp calling setPanelApps() under the same lock is safe.
-        synchronized(PANEL_APPS_LOCK) {
-            val unique = identifiers.filter { it.isNotBlank() }.distinct().take(MAX_PANEL_APPS)
-            // Drop display labels for identifiers no longer pinned
-            // (reorder / bulk replace / uninstall) — folded into the
-            // same single edit as the list itself (was a second edit).
-            var prunedLabels: String? = null
-            val rawLabels = prefs.getString(KEY_PANEL_LABELS, null)
-            if (!rawLabels.isNullOrBlank()) {
-                try {
-                    val obj = org.json.JSONObject(rawLabels)
-                    val pinned = unique.toSet()
-                    var changed = false
-                    for (k in obj.keys().asSequence().toList()) {
-                        if (k !in pinned) {
-                            obj.remove(k)
-                            changed = true
-                        }
-                    }
-                    if (changed) prunedLabels = obj.toString()
-                } catch (_: Exception) {}
-            }
-            prefs.edit {
-                putString(KEY_PANEL_APPS, unique.joinToString(DELIMITER) { encodeDelim(it) })
-                if (prunedLabels != null) putString(KEY_PANEL_LABELS, prunedLabels)
-            }
-        }
-    }
+    fun setPanelApps(identifiers: List<String>) = panelApps.setApps(identifiers)
 
-    fun addApp(identifier: String): Boolean {
-        if (identifier.isBlank()) return false
-        synchronized(PANEL_APPS_LOCK) {
-            val current = getPanelApps().toMutableList()
-            if (current.contains(identifier)) return true
-            if (current.size >= MAX_PANEL_APPS) return false
-            current.add(identifier)
-            setPanelApps(current)
-            return true
-        }
-    }
+    fun addApp(identifier: String): Boolean = panelApps.add(identifier)
 
-    fun removeApp(identifier: String) {
-        synchronized(PANEL_APPS_LOCK) {
-            val current = getPanelApps().toMutableList()
-            current.remove(identifier)
-            setPanelApps(current)
-        }
-        // No separate removePanelItemLabel() call: setPanelApps() already
-        // prunes labels for unpinned ids in the same edit.
-    }
+    fun removeApp(identifier: String) = panelApps.remove(identifier)
 
-    fun isInPanel(identifier: String): Boolean = getPanelApps().contains(identifier)
+    fun isInPanel(identifier: String): Boolean = panelApps.isIn(identifier)
 
-    /**
-     * Display labels for pinned intent:/activity/shortcut identifiers.
-     * Re-resolving an intent URI via PackageManager often returns the *app*
-     * label instead of the shortcut shortLabel the user selected in the picker.
-     */
-    fun getPanelItemLabel(identifier: String): String? {
-        if (identifier.isBlank()) return null
-        val raw = prefs.getString(KEY_PANEL_LABELS, null) ?: return null
-        return try {
-            val obj = org.json.JSONObject(raw)
-            obj.optString(identifier, "").takeIf { it.isNotBlank() }
-        } catch (_: Exception) {
-            null
-        }
-    }
+    /** Display label for a pinned intent/activity/shortcut identifier, if one was saved. */
+    fun getPanelItemLabel(identifier: String): String? = panelApps.label(identifier)
 
-    /**
-     * All pinned-item display labels in one JSON parse. Prefer this over
-     * calling [getPanelItemLabel] in a loop (e.g.
-     * `AppRepository.getAppsForIdentifiers`): the per-identifier version
-     * re-parses the whole labels JSON for every identifier (O(n²)).
-     */
-    fun getPanelItemLabels(): Map<String, String> {
-        val raw = prefs.getString(KEY_PANEL_LABELS, null) ?: return emptyMap()
-        return try {
-            val obj = org.json.JSONObject(raw)
-            val out = LinkedHashMap<String, String>()
-            for (key in obj.keys()) {
-                val value = obj.optString(key, "")
-                if (value.isNotBlank()) out[key] = value
-            }
-            out
-        } catch (_: Exception) {
-            emptyMap()
-        }
-    }
+    /** All pinned-item labels in one JSON parse (prefer this over looping [getPanelItemLabel]). */
+    fun getPanelItemLabels(): Map<String, String> = panelApps.labels()
 
-    fun setPanelItemLabel(identifier: String, label: String) {
-        if (identifier.isBlank() || label.isBlank()) return
-        setPanelItemLabels(mapOf(identifier to label))
-    }
+    fun setPanelItemLabel(identifier: String, label: String) = panelApps.setLabel(identifier, label)
 
-    /**
-     * Set several panel-item labels in one JSON parse + one edit. The
-     * per-label [setPanelItemLabel] re-parses the whole labels JSON per
-     * call; the label backfill (which can fill many at once) uses this.
-     * Held under [PANEL_APPS_LOCK] like [setPanelApps]: the labels JSON is
-     * a read-modify-write, and an unsynchronised write could interleave
-     * with setPanelApps() and lose updates or resurrect pruned labels.
-     */
-    fun setPanelItemLabels(labels: Map<String, String>) {
-        val valid = labels.filter { (id, label) -> id.isNotBlank() && label.isNotBlank() }
-        if (valid.isEmpty()) return
-        synchronized(PANEL_APPS_LOCK) {
-            val raw = prefs.getString(KEY_PANEL_LABELS, null)
-            val obj = try {
-                if (raw.isNullOrBlank()) org.json.JSONObject() else org.json.JSONObject(raw)
-            } catch (_: Exception) {
-                org.json.JSONObject()
-            }
-            for ((id, label) in valid) obj.put(id, label)
-            // Drop labels for identifiers no longer pinned (keep the ones just written).
-            val pinned = getPanelApps().toSet()
-            val keys = obj.keys().asSequence().toList()
-            for (k in keys) {
-                if (k !in pinned && k !in valid.keys) obj.remove(k)
-            }
-            prefs.edit { putString(KEY_PANEL_LABELS, obj.toString()) }
-        }
-    }
+    fun setPanelItemLabels(labels: Map<String, String>) = panelApps.setLabels(labels)
 
-    fun removePanelItemLabel(identifier: String) {
-        if (identifier.isBlank()) return
-        synchronized(PANEL_APPS_LOCK) {
-            val raw = prefs.getString(KEY_PANEL_LABELS, null) ?: return
-            try {
-                val obj = org.json.JSONObject(raw)
-                if (!obj.has(identifier)) return
-                obj.remove(identifier)
-                prefs.edit { putString(KEY_PANEL_LABELS, obj.toString()) }
-            } catch (_: Exception) {}
-        }
-    }
+    fun removePanelItemLabel(identifier: String) = panelApps.removeLabel(identifier)
 
 
 
