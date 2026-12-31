@@ -20,6 +20,7 @@ class PanelPreferences(context: Context) {
     private val shortcutIds = ShortcutIdStore(prefs)
     private val recents = RecentsStore(prefs)
     private val panelApps = PanelAppsStore(prefs)
+    private val customItems = CustomItemsStore(prefs, panelApps)
 
     companion object {
         const val PREFS_NAME = "side_panel_prefs"
@@ -175,7 +176,7 @@ class PanelPreferences(context: Context) {
         )
 
         // --- Custom Intents/URLs (user-added sidebar items) ---
-        private const val KEY_CUSTOM_ITEMS = "custom_items_json"
+        internal const val KEY_CUSTOM_ITEMS = "custom_items_json"
         private const val KEY_TEXT_ACTIONS = "text_actions_json"
         const val CUSTOM_ID_PREFIX = "smartedge.custom."
 
@@ -197,14 +198,6 @@ class PanelPreferences(context: Context) {
          */
         @JvmStatic
         val PANEL_APPS_LOCK = Any()
-
-        // Audit U3: UUID v4 `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx` (8-4-4-4-12 hex
-        // with fixed-position hyphens). Anything else is rejected on addCustomItem
-        // so corrupt prefs or future caller bugs can't smuggle arbitrary bytes
-        // into sidebar identifiers.
-        // Custom-item id pattern lives in CustomItemJson (single source of
-        // truth for the UUID shape, shared by the JSON decode path).
-        private val UUID_PATTERN get() = CustomItemJson.UUID_PATTERN
 
         private const val DELIMITER = DelimitedList.DELIMITER
 
@@ -1330,125 +1323,20 @@ class PanelPreferences(context: Context) {
     // on creation and removed on delete. The sidebar resolves these via
     // AppRepository.getAppsForIdentifiers().
 
-    /**
-     * Read the persisted list of [CustomItem]s in insertion order.
-     * Returns an empty list if the pref is missing, blank, or malformed.
-     */
-    fun getCustomItems(): List<CustomItem> {
-        val raw = prefs.getString(KEY_CUSTOM_ITEMS, null) ?: return emptyList()
-        return CustomItemJson.decode(raw)
-    }
+    fun getCustomItems(): List<CustomItem> = customItems.getItems()
 
-    /**
-     * Atomically overwrite the custom items list.
-     * The list order is preserved as the user-specified display order.
-     */
-    fun setCustomItems(items: List<CustomItem>) {
-        prefs.edit { putString(KEY_CUSTOM_ITEMS, CustomItemJson.encode(items)) }
-    }
+    fun setCustomItems(items: List<CustomItem>) = customItems.setItems(items)
 
-    /** Add a new custom item. Caller is responsible for also adding the corresponding
-     *  `smartedge.custom.<id>` identifier to the panel via [addApp].
-     *
-     *  Audit U3: validate that [item] id looks like an asset-safe identifier before
-     *  persisting it. Picker-generated ids are [java.util.UUID.randomUUID] (36 chars
-     *  with hyphens); reject anything else so a corrupt SharedPreferences blob or a
-     *  future caller bug can't smuggle arbitrary bytes into the sidebar identifiers
-     *  that show up in AppInfo lookups. */
-    fun addCustomItem(item: CustomItem) {
-        if (!UUID_PATTERN.matches(item.id)) return
-        // Read-modify-write under the shared lock (like setPanelApps):
-        // the picker and an import can otherwise interleave and lose one.
-        synchronized(PANEL_APPS_LOCK) {
-            val current = getCustomItems().toMutableList()
-            // Defensive: de-duplicate by id, then append.
-            current.removeAll { it.id == item.id }
-            current.add(item)
-            setCustomItems(current)
-        }
-    }
+    fun addCustomItem(item: CustomItem) = customItems.add(item)
 
-    /** Replace an existing custom item in-place (matched by id).
-     * Returns false instead of silently dropping the edit when the id is
-     * not a valid UUID or no such item exists (previously it fell back to
-     * addCustomItem, which silently rejects non-UUID ids). */
-    fun updateCustomItem(item: CustomItem): Boolean {
-        if (!UUID_PATTERN.matches(item.id)) return false
-        synchronized(PANEL_APPS_LOCK) {
-            val current = getCustomItems().toMutableList()
-            val idx = current.indexOfFirst { it.id == item.id }
-            if (idx < 0) return false
-            current[idx] = item
-            setCustomItems(current)
-            return true
-        }
-    }
+    fun updateCustomItem(item: CustomItem): Boolean = customItems.update(item)
 
-    /** Remove a custom item by id. Returns the removed item, or null if not found. */
-    fun removeCustomItem(id: String): CustomItem? {
-        synchronized(PANEL_APPS_LOCK) {
-            val current = getCustomItems().toMutableList()
-            val idx = current.indexOfFirst { it.id == id }
-            if (idx < 0) return null
-            val removed = current.removeAt(idx)
-            setCustomItems(current)
-            return removed
-        }
-    }
+    fun removeCustomItem(id: String): CustomItem? = customItems.remove(id)
 
-    /** Reorder the list of custom items (must contain the same ids). */
-    fun reorderCustomItems(items: List<CustomItem>) {
-        setCustomItems(items)
-    }
+    fun reorderCustomItems(items: List<CustomItem>) = customItems.reorder(items)
 
-    /**
-     * Audit L3 — after a custom-item reorder via the picker's drag handle,
-     * `KEY_CUSTOM_ITEMS` is updated, but the sidebar order is governed by
-     * `KEY_PANEL_APPS` and was completely unaware of the new positions.
-     * The user reorders in the URLS tab, taps the sidebar, and sees the
-     * pre-drag order — a silent UX bug.
-     *
-     * Strategy: rebuild `KEY_PANEL_APPS` keeping every non-custom entry in
-     * its existing relative position, then append the custom entries in
-     * the new drag order. Newly added items not yet pinned to the sidebar
-     * are intentionally skipped — they aren't in the sidebar yet, so
-     * they have nothing to reorder. Items removed from the custom list
-     * also fall out cleanly because their `smartedge.custom.<id>` ids
-     * are no longer in `customItems`.
-     */
-    fun resyncPanelAppsOrderFromCustomItems(customItems: List<CustomItem>) {
-        // The read (getPanelApps) and the write (setPanelApps) must be one
-        // atomic step, or a concurrent panel edit between them is clobbered.
-        synchronized(PANEL_APPS_LOCK) {
-        val current = getPanelApps().toMutableList()
-        val customIdsInSidebar = current.filter { it.startsWith(CUSTOM_ID_PREFIX) }.toSet()
-        val orderedCustom = customItems.mapNotNull { item ->
-            val id = CUSTOM_ID_PREFIX + item.id
-            if (id in customIdsInSidebar) id else null
-        }
-        // Splice the newly ordered custom ids back into the slots the
-        // custom items already occupy, instead of appending them at the
-        // end: the old `nonCustom + orderedCustom` rebuild moved every
-        // custom pin to the bottom of an interleaved sidebar (app, custom,
-        // app) after any drag-reorder in the CUSTOM tab.
-        val ordered = orderedCustom.toMutableList()
-        val result = mutableListOf<String>()
-        for (id in current) {
-            if (id.startsWith(CUSTOM_ID_PREFIX)) {
-                // Next custom id in the new order for this slot; keep an
-                // orphaned pin (not in the custom list) rather than dropping it.
-                result.add(ordered.removeFirstOrNull() ?: id)
-            } else {
-                result.add(id)
-            }
-        }
-        // Any ordered ids not placed above (sidebar changed underneath)
-        // go at the end rather than being dropped.
-        result.addAll(ordered)
-        // setPanelApps takes List<String> and handles dedup + delimiter join internally.
-        setPanelApps(result)
-        }
-    }
+    fun resyncPanelAppsOrderFromCustomItems(customItems: List<CustomItem>) =
+        this.customItems.resyncPanelAppsOrder(customItems)
 
     // =====================================================================================
     //                       Text-selection actions storage (ACTION_PROCESS_TEXT)
