@@ -22,6 +22,7 @@ class PanelPreferences(context: Context) {
     private val panelApps = PanelAppsStore(prefs)
     private val customItems = CustomItemsStore(prefs, panelApps)
     private val handleStore = HandleStore(prefs)
+    private val appearanceStore = AppearanceStore(prefs)
 
     companion object {
         const val PREFS_NAME = "side_panel_prefs"
@@ -79,33 +80,33 @@ class PanelPreferences(context: Context) {
         private const val KEY_AUTO_START = "auto_start"
         internal const val KEY_SHOW_PILL = "show_pill"
         private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
-        private const val KEY_PANEL_OPACITY = "panel_opacity"
+        internal const val KEY_PANEL_OPACITY = "panel_opacity"
         internal const val KEY_HANDLE_HEIGHT = "handle_height"
         internal const val KEY_HANDLE_WIDTH = "handle_width"
         internal const val KEY_HANDLE_OFFSET = "handle_offset"
-        private const val KEY_ACCENT_COLOR = "accent_color"
-        private const val KEY_USE_CUSTOM_ACCENT = "use_custom_accent"
-        private const val KEY_PANEL_COLUMNS = "panel_columns"
-        private const val KEY_UI_THEME = "ui_theme"
+        internal const val KEY_ACCENT_COLOR = "accent_color"
+        internal const val KEY_USE_CUSTOM_ACCENT = "use_custom_accent"
+        internal const val KEY_PANEL_COLUMNS = "panel_columns"
+        internal const val KEY_UI_THEME = "ui_theme"
 
-        private const val KEY_PANEL_RADIUS = "panel_radius"
-        private const val KEY_PANEL_BG_COLOR = "panel_bg_color"
-        private const val KEY_HIDE_BG = "hide_bg"
+        internal const val KEY_PANEL_RADIUS = "panel_radius"
+        internal const val KEY_PANEL_BG_COLOR = "panel_bg_color"
+        internal const val KEY_HIDE_BG = "hide_bg"
         private const val KEY_SHOW_TOOLS = "show_tools"
-        private const val KEY_ICON_SHAPE = "icon_shape"
+        internal const val KEY_ICON_SHAPE = "icon_shape"
         private const val KEY_GESTURES_ENABLED = "gestures_enabled"
         internal const val KEY_SHOW_IN_LANDSCAPE = "show_in_landscape"
-        private const val KEY_THEME_MODE = "theme_mode"
+        internal const val KEY_THEME_MODE = "theme_mode"
 
         internal const val KEY_PILL_WIDTH = "pill_width"
         internal const val KEY_PILL_COLOR = "pill_color"
         private const val KEY_TAP_TO_OPEN = "tap_to_open"
         private const val KEY_DOUBLE_TAP_TO_OPEN = "double_tap_to_open"
         private const val KEY_TRIPLE_TAP_TO_OPEN = "triple_tap_to_open"
-        private const val KEY_ICON_PACK = "selected_icon_pack"
-        private const val KEY_ICON_PACK_LABEL = "selected_icon_pack_label"
-        private const val KEY_BLUR_ENABLED = "blur_enabled"
-        private const val KEY_BLUR_AMOUNT = "blur_amount"
+        internal const val KEY_ICON_PACK = "selected_icon_pack"
+        internal const val KEY_ICON_PACK_LABEL = "selected_icon_pack_label"
+        internal const val KEY_BLUR_ENABLED = "blur_enabled"
+        internal const val KEY_BLUR_AMOUNT = "blur_amount"
         private const val KEY_SHOW_LOGS = "show_logs"
         private const val KEY_ANIM_SPEED = "animation_speed"
         private const val KEY_PICKER_ANIM_TYPE = "picker_anim_type"
@@ -120,7 +121,7 @@ class PanelPreferences(context: Context) {
         private const val KEY_SHOW_LOCK_SCREEN_TOOL = "show_lock_screen_tool"
         private const val KEY_SHOW_CONTENT_PICKER_TOOL = "show_content_picker_tool"
         private const val KEY_ENABLE_DEVICE_ADMIN = "enable_device_admin_for_black_screen"
-        private const val KEY_HOME_BUTTON_STYLE = "home_button_style"
+        internal const val KEY_HOME_BUTTON_STYLE = "home_button_style"
         private const val KEY_SCALE_FACTOR = "scale_factor"
         private const val KEY_PANEL_MAX_HEIGHT = "panel_max_height"
         private const val KEY_APPS_RECENT_SPLIT_PERCENT = "apps_recent_split_percent"
@@ -791,8 +792,8 @@ class PanelPreferences(context: Context) {
     }
 
     var themeMode: Int
-        get() = prefs.getInt(KEY_THEME_MODE, DEFAULT_THEME_MODE)
-        set(value) = prefs.edit { putInt(KEY_THEME_MODE, value) }
+        get() = appearanceStore.themeMode
+        set(value) { appearanceStore.themeMode = value }
 
     var autoShowKeyboard: Boolean
         get() = prefs.getBoolean(KEY_AUTO_SHOW_KEYBOARD, false)
@@ -958,29 +959,24 @@ class PanelPreferences(context: Context) {
         set(value) = prefs.edit { putBoolean(KEY_ENABLE_DEVICE_ADMIN, value) }
 
     var homeButtonStyle: String
-        get() = prefs.getString(KEY_HOME_BUTTON_STYLE, DEFAULT_HOME_BUTTON_STYLE) ?: DEFAULT_HOME_BUTTON_STYLE
-        set(value) = prefs.edit { putString(KEY_HOME_BUTTON_STYLE, value) }
+        get() = appearanceStore.homeButtonStyle
+        set(value) { appearanceStore.homeButtonStyle = value }
 
     var pickerGap: Int
         get() = prefs.getInt(KEY_PICKER_GAP, DEFAULT_PICKER_GAP).coerceIn(RANGE_PICKER_GAP)
         set(value) = prefs.edit { putInt(KEY_PICKER_GAP, value) }
 
     var useCustomAccent: Boolean
-        get() = prefs.getBoolean(KEY_USE_CUSTOM_ACCENT, DEFAULT_USE_CUSTOM_ACCENT)
-        set(value) = prefs.edit { putBoolean(KEY_USE_CUSTOM_ACCENT, value) }
+        get() = appearanceStore.useCustomAccent
+        set(value) { appearanceStore.useCustomAccent = value }
 
     var selectedIconPack: String
-        get() = prefs.getString(KEY_ICON_PACK, DEFAULT_ICON_PACK) ?: DEFAULT_ICON_PACK
-        set(value) = prefs.edit { putString(KEY_ICON_PACK, value) }
+        get() = appearanceStore.selectedIconPack
+        set(value) { appearanceStore.selectedIconPack = value }
 
     var iconPackLabel: String
-        // Empty means "none" (or never chosen): no literal "System
-        // Default" is persisted — display sites resolve the localised
-        // default string, and third-party labels, at display time.
-        get() = prefs.getString(KEY_ICON_PACK_LABEL, "") ?: ""
-        set(value) = prefs.edit {
-            if (value.isEmpty()) remove(KEY_ICON_PACK_LABEL) else putString(KEY_ICON_PACK_LABEL, value)
-        }
+        get() = appearanceStore.iconPackLabel
+        set(value) { appearanceStore.iconPackLabel = value }
 
     /**
      * Label to show for the selected icon pack, resolved at display
@@ -1042,8 +1038,8 @@ class PanelPreferences(context: Context) {
         set(value) { handleStore.showInLandscape = value }
 
     var iconShape: String
-        get() = prefs.getString(KEY_ICON_SHAPE, DEFAULT_ICON_SHAPE) ?: DEFAULT_ICON_SHAPE
-        set(value) = prefs.edit { putString(KEY_ICON_SHAPE, value) }
+        get() = appearanceStore.iconShape
+        set(value) { appearanceStore.iconShape = value }
 
     var showPill: Boolean
         get() = handleStore.showPill
@@ -1054,16 +1050,16 @@ class PanelPreferences(context: Context) {
         set(value) = prefs.edit { putBoolean(KEY_HAPTIC_ENABLED, value) }
 
     var blurEnabled: Boolean
-        get() = prefs.getBoolean(KEY_BLUR_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_BLUR_ENABLED, value) }
+        get() = appearanceStore.blurEnabled
+        set(value) { appearanceStore.blurEnabled = value }
 
     var blurAmount: Int
-        get() = prefs.getInt(KEY_BLUR_AMOUNT, DEFAULT_BLUR_AMOUNT).coerceIn(RANGE_BLUR_AMOUNT)
-        set(value) = prefs.edit { putInt(KEY_BLUR_AMOUNT, value) }
+        get() = appearanceStore.blurAmount
+        set(value) { appearanceStore.blurAmount = value }
 
     var panelOpacity: Int
-        get() = prefs.getInt(KEY_PANEL_OPACITY, DEFAULT_OPACITY).coerceIn(RANGE_PANEL_OPACITY)
-        set(value) = prefs.edit { putInt(KEY_PANEL_OPACITY, value) }
+        get() = appearanceStore.panelOpacity
+        set(value) { appearanceStore.panelOpacity = value }
 
     var handleHeight: Int
         get() = handleStore.handleHeight
@@ -1078,28 +1074,28 @@ class PanelPreferences(context: Context) {
         set(value) { handleStore.handleVerticalOffset = value }
 
     var accentColor: String
-        get() = prefs.getString(KEY_ACCENT_COLOR, DEFAULT_ACCENT_COLOR) ?: DEFAULT_ACCENT_COLOR
-        set(value) = prefs.edit { putString(KEY_ACCENT_COLOR, value) }
+        get() = appearanceStore.accentColor
+        set(value) { appearanceStore.accentColor = value }
 
     var panelColumns: Int
-        get() = (prefs.getInt(KEY_PANEL_COLUMNS, DEFAULT_PANEL_COLS)).coerceIn(RANGE_PANEL_COLUMNS)
-        set(value) = prefs.edit { putInt(KEY_PANEL_COLUMNS, value.coerceIn(RANGE_PANEL_COLUMNS)) }
+        get() = appearanceStore.panelColumns
+        set(value) { appearanceStore.panelColumns = value }
 
     var uiTheme: String
-        get() = prefs.getString(KEY_UI_THEME, DEFAULT_THEME) ?: DEFAULT_THEME
-        set(value) = prefs.edit { putString(KEY_UI_THEME, value) }
+        get() = appearanceStore.uiTheme
+        set(value) { appearanceStore.uiTheme = value }
 
     var panelCornerRadius: Int
-        get() = prefs.getInt(KEY_PANEL_RADIUS, DEFAULT_PANEL_RADIUS).coerceIn(RANGE_PANEL_RADIUS)
-        set(value) = prefs.edit { putInt(KEY_PANEL_RADIUS, value) }
+        get() = appearanceStore.panelCornerRadius
+        set(value) { appearanceStore.panelCornerRadius = value }
 
     var panelBackgroundColor: String
-        get() = prefs.getString(KEY_PANEL_BG_COLOR, DEFAULT_PANEL_BG) ?: DEFAULT_PANEL_BG
-        set(value) = prefs.edit { putString(KEY_PANEL_BG_COLOR, value) }
+        get() = appearanceStore.panelBackgroundColor
+        set(value) { appearanceStore.panelBackgroundColor = value }
 
     var hideBackground: Boolean
-        get() = prefs.getBoolean(KEY_HIDE_BG, DEFAULT_HIDE_BG)
-        set(value) = prefs.edit { putBoolean(KEY_HIDE_BG, value) }
+        get() = appearanceStore.hideBackground
+        set(value) { appearanceStore.hideBackground = value }
 
     var pillWidth: Int
         get() = handleStore.pillWidth
