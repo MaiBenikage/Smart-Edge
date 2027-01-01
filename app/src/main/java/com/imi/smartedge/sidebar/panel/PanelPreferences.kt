@@ -21,6 +21,7 @@ class PanelPreferences(context: Context) {
     private val recents = RecentsStore(prefs)
     private val panelApps = PanelAppsStore(prefs)
     private val customItems = CustomItemsStore(prefs, panelApps)
+    private val handleStore = HandleStore(prefs)
 
     companion object {
         const val PREFS_NAME = "side_panel_prefs"
@@ -74,14 +75,14 @@ class PanelPreferences(context: Context) {
         private const val KEY_SERVICE_ENABLED = "service_enabled"
         private const val KEY_SHORTCUT_TOKEN = "shortcut_token"
         internal const val KEY_PANEL_LABELS = "panel_item_labels"
-        private const val KEY_PANEL_SIDE = "panel_side"
+        internal const val KEY_PANEL_SIDE = "panel_side"
         private const val KEY_AUTO_START = "auto_start"
-        private const val KEY_SHOW_PILL = "show_pill"
+        internal const val KEY_SHOW_PILL = "show_pill"
         private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
         private const val KEY_PANEL_OPACITY = "panel_opacity"
-        private const val KEY_HANDLE_HEIGHT = "handle_height"
-        private const val KEY_HANDLE_WIDTH = "handle_width"
-        private const val KEY_HANDLE_OFFSET = "handle_offset"
+        internal const val KEY_HANDLE_HEIGHT = "handle_height"
+        internal const val KEY_HANDLE_WIDTH = "handle_width"
+        internal const val KEY_HANDLE_OFFSET = "handle_offset"
         private const val KEY_ACCENT_COLOR = "accent_color"
         private const val KEY_USE_CUSTOM_ACCENT = "use_custom_accent"
         private const val KEY_PANEL_COLUMNS = "panel_columns"
@@ -93,11 +94,11 @@ class PanelPreferences(context: Context) {
         private const val KEY_SHOW_TOOLS = "show_tools"
         private const val KEY_ICON_SHAPE = "icon_shape"
         private const val KEY_GESTURES_ENABLED = "gestures_enabled"
-        private const val KEY_SHOW_IN_LANDSCAPE = "show_in_landscape"
+        internal const val KEY_SHOW_IN_LANDSCAPE = "show_in_landscape"
         private const val KEY_THEME_MODE = "theme_mode"
 
-        private const val KEY_PILL_WIDTH = "pill_width"
-        private const val KEY_PILL_COLOR = "pill_color"
+        internal const val KEY_PILL_WIDTH = "pill_width"
+        internal const val KEY_PILL_COLOR = "pill_color"
         private const val KEY_TAP_TO_OPEN = "tap_to_open"
         private const val KEY_DOUBLE_TAP_TO_OPEN = "double_tap_to_open"
         private const val KEY_TRIPLE_TAP_TO_OPEN = "triple_tap_to_open"
@@ -895,8 +896,8 @@ class PanelPreferences(context: Context) {
         set(value) = prefs.edit { putInt(KEY_PICKER_MAX_HEIGHT, value) }
 
     var pillColor: String
-        get() = prefs.getString(KEY_PILL_COLOR, DEFAULT_PILL_COLOR) ?: DEFAULT_PILL_COLOR
-        set(value) = prefs.edit { putString(KEY_PILL_COLOR, value) }
+        get() = handleStore.pillColor
+        set(value) { handleStore.pillColor = value }
 
     /**
      * Snap a scale value to the Appearance slider's 0.1 grid and clamp it
@@ -1037,16 +1038,16 @@ class PanelPreferences(context: Context) {
         set(value) = prefs.edit { putBoolean(KEY_GESTURES_ENABLED, value) }
 
     var showInLandscape: Boolean
-        get() = prefs.getBoolean(KEY_SHOW_IN_LANDSCAPE, DEFAULT_SHOW_LANDSCAPE)
-        set(value) = prefs.edit { putBoolean(KEY_SHOW_IN_LANDSCAPE, value) }
+        get() = handleStore.showInLandscape
+        set(value) { handleStore.showInLandscape = value }
 
     var iconShape: String
         get() = prefs.getString(KEY_ICON_SHAPE, DEFAULT_ICON_SHAPE) ?: DEFAULT_ICON_SHAPE
         set(value) = prefs.edit { putString(KEY_ICON_SHAPE, value) }
 
     var showPill: Boolean
-        get() = prefs.getBoolean(KEY_SHOW_PILL, DEFAULT_SHOW_PILL)
-        set(value) = prefs.edit { putBoolean(KEY_SHOW_PILL, value) }
+        get() = handleStore.showPill
+        set(value) { handleStore.showPill = value }
 
     var hapticEnabled: Boolean
         get() = prefs.getBoolean(KEY_HAPTIC_ENABLED, DEFAULT_HAPTIC)
@@ -1065,16 +1066,16 @@ class PanelPreferences(context: Context) {
         set(value) = prefs.edit { putInt(KEY_PANEL_OPACITY, value) }
 
     var handleHeight: Int
-        get() = prefs.getInt(KEY_HANDLE_HEIGHT, DEFAULT_HANDLE_HEIGHT).coerceIn(RANGE_HANDLE_HEIGHT)
-        set(value) = prefs.edit { putInt(KEY_HANDLE_HEIGHT, value) }
+        get() = handleStore.handleHeight
+        set(value) { handleStore.handleHeight = value }
 
     var handleWidth: Int
-        get() = prefs.getInt(KEY_HANDLE_WIDTH, DEFAULT_HANDLE_WIDTH).coerceIn(RANGE_HANDLE_WIDTH)
-        set(value) = prefs.edit { putInt(KEY_HANDLE_WIDTH, value) }
+        get() = handleStore.handleWidth
+        set(value) { handleStore.handleWidth = value }
 
     var handleVerticalOffset: Int
-        get() = prefs.getInt(KEY_HANDLE_OFFSET, DEFAULT_HANDLE_OFFSET).coerceIn(RANGE_HANDLE_OFFSET)
-        set(value) = prefs.edit { putInt(KEY_HANDLE_OFFSET, value.coerceIn(RANGE_HANDLE_OFFSET)) }
+        get() = handleStore.handleVerticalOffset
+        set(value) { handleStore.handleVerticalOffset = value }
 
     var accentColor: String
         get() = prefs.getString(KEY_ACCENT_COLOR, DEFAULT_ACCENT_COLOR) ?: DEFAULT_ACCENT_COLOR
@@ -1101,8 +1102,8 @@ class PanelPreferences(context: Context) {
         set(value) = prefs.edit { putBoolean(KEY_HIDE_BG, value) }
 
     var pillWidth: Int
-        get() = prefs.getInt(KEY_PILL_WIDTH, DEFAULT_PILL_WIDTH).coerceIn(RANGE_PILL_WIDTH)
-        set(value) = prefs.edit { putInt(KEY_PILL_WIDTH, value) }
+        get() = handleStore.pillWidth
+        set(value) { handleStore.pillWidth = value }
 
     var showTools: Boolean
         get() = prefs.getBoolean(KEY_SHOW_TOOLS, DEFAULT_SHOW_TOOLS)
@@ -1439,8 +1440,8 @@ class PanelPreferences(context: Context) {
     }
 
     var panelSide: String
-        get() = prefs.getString(KEY_PANEL_SIDE, DEFAULT_SIDE) ?: DEFAULT_SIDE
-        set(value) = prefs.edit { putString(KEY_PANEL_SIDE, value) }
+        get() = handleStore.panelSide
+        set(value) { handleStore.panelSide = value }
 
     var autoStart: Boolean
         get() = prefs.getBoolean(KEY_AUTO_START, DEFAULT_AUTO_START)
