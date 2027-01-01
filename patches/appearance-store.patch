@@ -1,0 +1,403 @@
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/AppearanceStore.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/AppearanceStore.kt
+new file mode 100644
+index 0000000..5290f30
+--- /dev/null
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/AppearanceStore.kt
+@@ -0,0 +1,82 @@
++package com.imi.smartedge.sidebar.panel
++
++import android.content.SharedPreferences
++import androidx.core.content.edit
++
++/**
++ * The look of the panel: theme, accent, icon shape and pack, opacity,
++ * columns, corner radius, background, blur and the home button style.
++ *
++ * Moved out of PanelPreferences unchanged (each getter clamps and each
++ * setter behaves exactly as before). It reads and writes the same
++ * `side_panel_prefs` file through the [SharedPreferences] it is given,
++ * under the same keys. The key names, defaults and ranges stay in
++ * PanelPreferences, because export, import and reset use them too.
++ */
++internal class AppearanceStore(private val prefs: SharedPreferences) {
++
++    var accentColor: String
++        get() = prefs.getString(PanelPreferences.KEY_ACCENT_COLOR, PanelPreferences.DEFAULT_ACCENT_COLOR) ?: PanelPreferences.DEFAULT_ACCENT_COLOR
++        set(value) = prefs.edit { putString(PanelPreferences.KEY_ACCENT_COLOR, value) }
++
++    var useCustomAccent: Boolean
++        get() = prefs.getBoolean(PanelPreferences.KEY_USE_CUSTOM_ACCENT, PanelPreferences.DEFAULT_USE_CUSTOM_ACCENT)
++        set(value) = prefs.edit { putBoolean(PanelPreferences.KEY_USE_CUSTOM_ACCENT, value) }
++
++    var uiTheme: String
++        get() = prefs.getString(PanelPreferences.KEY_UI_THEME, PanelPreferences.DEFAULT_THEME) ?: PanelPreferences.DEFAULT_THEME
++        set(value) = prefs.edit { putString(PanelPreferences.KEY_UI_THEME, value) }
++
++    var themeMode: Int
++        get() = prefs.getInt(PanelPreferences.KEY_THEME_MODE, PanelPreferences.DEFAULT_THEME_MODE)
++        set(value) = prefs.edit { putInt(PanelPreferences.KEY_THEME_MODE, value) }
++
++    var iconShape: String
++        get() = prefs.getString(PanelPreferences.KEY_ICON_SHAPE, PanelPreferences.DEFAULT_ICON_SHAPE) ?: PanelPreferences.DEFAULT_ICON_SHAPE
++        set(value) = prefs.edit { putString(PanelPreferences.KEY_ICON_SHAPE, value) }
++
++    var panelOpacity: Int
++        get() = prefs.getInt(PanelPreferences.KEY_PANEL_OPACITY, PanelPreferences.DEFAULT_OPACITY).coerceIn(PanelPreferences.RANGE_PANEL_OPACITY)
++        set(value) = prefs.edit { putInt(PanelPreferences.KEY_PANEL_OPACITY, value) }
++
++    var panelColumns: Int
++        get() = (prefs.getInt(PanelPreferences.KEY_PANEL_COLUMNS, PanelPreferences.DEFAULT_PANEL_COLS)).coerceIn(PanelPreferences.RANGE_PANEL_COLUMNS)
++        set(value) = prefs.edit { putInt(PanelPreferences.KEY_PANEL_COLUMNS, value.coerceIn(PanelPreferences.RANGE_PANEL_COLUMNS)) }
++
++    var panelCornerRadius: Int
++        get() = prefs.getInt(PanelPreferences.KEY_PANEL_RADIUS, PanelPreferences.DEFAULT_PANEL_RADIUS).coerceIn(PanelPreferences.RANGE_PANEL_RADIUS)
++        set(value) = prefs.edit { putInt(PanelPreferences.KEY_PANEL_RADIUS, value) }
++
++    var panelBackgroundColor: String
++        get() = prefs.getString(PanelPreferences.KEY_PANEL_BG_COLOR, PanelPreferences.DEFAULT_PANEL_BG) ?: PanelPreferences.DEFAULT_PANEL_BG
++        set(value) = prefs.edit { putString(PanelPreferences.KEY_PANEL_BG_COLOR, value) }
++
++    var hideBackground: Boolean
++        get() = prefs.getBoolean(PanelPreferences.KEY_HIDE_BG, PanelPreferences.DEFAULT_HIDE_BG)
++        set(value) = prefs.edit { putBoolean(PanelPreferences.KEY_HIDE_BG, value) }
++
++    var blurEnabled: Boolean
++        get() = prefs.getBoolean(PanelPreferences.KEY_BLUR_ENABLED, false)
++        set(value) = prefs.edit { putBoolean(PanelPreferences.KEY_BLUR_ENABLED, value) }
++
++    var blurAmount: Int
++        get() = prefs.getInt(PanelPreferences.KEY_BLUR_AMOUNT, PanelPreferences.DEFAULT_BLUR_AMOUNT).coerceIn(PanelPreferences.RANGE_BLUR_AMOUNT)
++        set(value) = prefs.edit { putInt(PanelPreferences.KEY_BLUR_AMOUNT, value) }
++
++    var selectedIconPack: String
++        get() = prefs.getString(PanelPreferences.KEY_ICON_PACK, PanelPreferences.DEFAULT_ICON_PACK) ?: PanelPreferences.DEFAULT_ICON_PACK
++        set(value) = prefs.edit { putString(PanelPreferences.KEY_ICON_PACK, value) }
++
++    var iconPackLabel: String
++        // Empty means "none" (or never chosen): no literal "System
++        // Default" is persisted — display sites resolve the localised
++        // default string, and third-party labels, at display time.
++        get() = prefs.getString(PanelPreferences.KEY_ICON_PACK_LABEL, "") ?: ""
++        set(value) = prefs.edit {
++            if (value.isEmpty()) remove(PanelPreferences.KEY_ICON_PACK_LABEL) else putString(PanelPreferences.KEY_ICON_PACK_LABEL, value)
++        }
++
++    var homeButtonStyle: String
++        get() = prefs.getString(PanelPreferences.KEY_HOME_BUTTON_STYLE, PanelPreferences.DEFAULT_HOME_BUTTON_STYLE) ?: PanelPreferences.DEFAULT_HOME_BUTTON_STYLE
++        set(value) = prefs.edit { putString(PanelPreferences.KEY_HOME_BUTTON_STYLE, value) }
++}
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelPreferences.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelPreferences.kt
+index 0c428c2..3c78cb6 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelPreferences.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/PanelPreferences.kt
+@@ -22,6 +22,7 @@ class PanelPreferences(context: Context) {
+     private val panelApps = PanelAppsStore(prefs)
+     private val customItems = CustomItemsStore(prefs, panelApps)
+     private val handleStore = HandleStore(prefs)
++    private val appearanceStore = AppearanceStore(prefs)
+ 
+     companion object {
+         const val PREFS_NAME = "side_panel_prefs"
+@@ -79,33 +80,33 @@ class PanelPreferences(context: Context) {
+         private const val KEY_AUTO_START = "auto_start"
+         internal const val KEY_SHOW_PILL = "show_pill"
+         private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
+-        private const val KEY_PANEL_OPACITY = "panel_opacity"
++        internal const val KEY_PANEL_OPACITY = "panel_opacity"
+         internal const val KEY_HANDLE_HEIGHT = "handle_height"
+         internal const val KEY_HANDLE_WIDTH = "handle_width"
+         internal const val KEY_HANDLE_OFFSET = "handle_offset"
+-        private const val KEY_ACCENT_COLOR = "accent_color"
+-        private const val KEY_USE_CUSTOM_ACCENT = "use_custom_accent"
+-        private const val KEY_PANEL_COLUMNS = "panel_columns"
+-        private const val KEY_UI_THEME = "ui_theme"
+-
+-        private const val KEY_PANEL_RADIUS = "panel_radius"
+-        private const val KEY_PANEL_BG_COLOR = "panel_bg_color"
+-        private const val KEY_HIDE_BG = "hide_bg"
++        internal const val KEY_ACCENT_COLOR = "accent_color"
++        internal const val KEY_USE_CUSTOM_ACCENT = "use_custom_accent"
++        internal const val KEY_PANEL_COLUMNS = "panel_columns"
++        internal const val KEY_UI_THEME = "ui_theme"
++
++        internal const val KEY_PANEL_RADIUS = "panel_radius"
++        internal const val KEY_PANEL_BG_COLOR = "panel_bg_color"
++        internal const val KEY_HIDE_BG = "hide_bg"
+         private const val KEY_SHOW_TOOLS = "show_tools"
+-        private const val KEY_ICON_SHAPE = "icon_shape"
++        internal const val KEY_ICON_SHAPE = "icon_shape"
+         private const val KEY_GESTURES_ENABLED = "gestures_enabled"
+         internal const val KEY_SHOW_IN_LANDSCAPE = "show_in_landscape"
+-        private const val KEY_THEME_MODE = "theme_mode"
++        internal const val KEY_THEME_MODE = "theme_mode"
+ 
+         internal const val KEY_PILL_WIDTH = "pill_width"
+         internal const val KEY_PILL_COLOR = "pill_color"
+         private const val KEY_TAP_TO_OPEN = "tap_to_open"
+         private const val KEY_DOUBLE_TAP_TO_OPEN = "double_tap_to_open"
+         private const val KEY_TRIPLE_TAP_TO_OPEN = "triple_tap_to_open"
+-        private const val KEY_ICON_PACK = "selected_icon_pack"
+-        private const val KEY_ICON_PACK_LABEL = "selected_icon_pack_label"
+-        private const val KEY_BLUR_ENABLED = "blur_enabled"
+-        private const val KEY_BLUR_AMOUNT = "blur_amount"
++        internal const val KEY_ICON_PACK = "selected_icon_pack"
++        internal const val KEY_ICON_PACK_LABEL = "selected_icon_pack_label"
++        internal const val KEY_BLUR_ENABLED = "blur_enabled"
++        internal const val KEY_BLUR_AMOUNT = "blur_amount"
+         private const val KEY_SHOW_LOGS = "show_logs"
+         private const val KEY_ANIM_SPEED = "animation_speed"
+         private const val KEY_PICKER_ANIM_TYPE = "picker_anim_type"
+@@ -120,7 +121,7 @@ class PanelPreferences(context: Context) {
+         private const val KEY_SHOW_LOCK_SCREEN_TOOL = "show_lock_screen_tool"
+         private const val KEY_SHOW_CONTENT_PICKER_TOOL = "show_content_picker_tool"
+         private const val KEY_ENABLE_DEVICE_ADMIN = "enable_device_admin_for_black_screen"
+-        private const val KEY_HOME_BUTTON_STYLE = "home_button_style"
++        internal const val KEY_HOME_BUTTON_STYLE = "home_button_style"
+         private const val KEY_SCALE_FACTOR = "scale_factor"
+         private const val KEY_PANEL_MAX_HEIGHT = "panel_max_height"
+         private const val KEY_APPS_RECENT_SPLIT_PERCENT = "apps_recent_split_percent"
+@@ -791,8 +792,8 @@ class PanelPreferences(context: Context) {
+     }
+ 
+     var themeMode: Int
+-        get() = prefs.getInt(KEY_THEME_MODE, DEFAULT_THEME_MODE)
+-        set(value) = prefs.edit { putInt(KEY_THEME_MODE, value) }
++        get() = appearanceStore.themeMode
++        set(value) { appearanceStore.themeMode = value }
+ 
+     var autoShowKeyboard: Boolean
+         get() = prefs.getBoolean(KEY_AUTO_SHOW_KEYBOARD, false)
+@@ -958,29 +959,24 @@ class PanelPreferences(context: Context) {
+         set(value) = prefs.edit { putBoolean(KEY_ENABLE_DEVICE_ADMIN, value) }
+ 
+     var homeButtonStyle: String
+-        get() = prefs.getString(KEY_HOME_BUTTON_STYLE, DEFAULT_HOME_BUTTON_STYLE) ?: DEFAULT_HOME_BUTTON_STYLE
+-        set(value) = prefs.edit { putString(KEY_HOME_BUTTON_STYLE, value) }
++        get() = appearanceStore.homeButtonStyle
++        set(value) { appearanceStore.homeButtonStyle = value }
+ 
+     var pickerGap: Int
+         get() = prefs.getInt(KEY_PICKER_GAP, DEFAULT_PICKER_GAP).coerceIn(RANGE_PICKER_GAP)
+         set(value) = prefs.edit { putInt(KEY_PICKER_GAP, value) }
+ 
+     var useCustomAccent: Boolean
+-        get() = prefs.getBoolean(KEY_USE_CUSTOM_ACCENT, DEFAULT_USE_CUSTOM_ACCENT)
+-        set(value) = prefs.edit { putBoolean(KEY_USE_CUSTOM_ACCENT, value) }
++        get() = appearanceStore.useCustomAccent
++        set(value) { appearanceStore.useCustomAccent = value }
+ 
+     var selectedIconPack: String
+-        get() = prefs.getString(KEY_ICON_PACK, DEFAULT_ICON_PACK) ?: DEFAULT_ICON_PACK
+-        set(value) = prefs.edit { putString(KEY_ICON_PACK, value) }
++        get() = appearanceStore.selectedIconPack
++        set(value) { appearanceStore.selectedIconPack = value }
+ 
+     var iconPackLabel: String
+-        // Empty means "none" (or never chosen): no literal "System
+-        // Default" is persisted — display sites resolve the localised
+-        // default string, and third-party labels, at display time.
+-        get() = prefs.getString(KEY_ICON_PACK_LABEL, "") ?: ""
+-        set(value) = prefs.edit {
+-            if (value.isEmpty()) remove(KEY_ICON_PACK_LABEL) else putString(KEY_ICON_PACK_LABEL, value)
+-        }
++        get() = appearanceStore.iconPackLabel
++        set(value) { appearanceStore.iconPackLabel = value }
+ 
+     /**
+      * Label to show for the selected icon pack, resolved at display
+@@ -1042,8 +1038,8 @@ class PanelPreferences(context: Context) {
+         set(value) { handleStore.showInLandscape = value }
+ 
+     var iconShape: String
+-        get() = prefs.getString(KEY_ICON_SHAPE, DEFAULT_ICON_SHAPE) ?: DEFAULT_ICON_SHAPE
+-        set(value) = prefs.edit { putString(KEY_ICON_SHAPE, value) }
++        get() = appearanceStore.iconShape
++        set(value) { appearanceStore.iconShape = value }
+ 
+     var showPill: Boolean
+         get() = handleStore.showPill
+@@ -1054,16 +1050,16 @@ class PanelPreferences(context: Context) {
+         set(value) = prefs.edit { putBoolean(KEY_HAPTIC_ENABLED, value) }
+ 
+     var blurEnabled: Boolean
+-        get() = prefs.getBoolean(KEY_BLUR_ENABLED, false)
+-        set(value) = prefs.edit { putBoolean(KEY_BLUR_ENABLED, value) }
++        get() = appearanceStore.blurEnabled
++        set(value) { appearanceStore.blurEnabled = value }
+ 
+     var blurAmount: Int
+-        get() = prefs.getInt(KEY_BLUR_AMOUNT, DEFAULT_BLUR_AMOUNT).coerceIn(RANGE_BLUR_AMOUNT)
+-        set(value) = prefs.edit { putInt(KEY_BLUR_AMOUNT, value) }
++        get() = appearanceStore.blurAmount
++        set(value) { appearanceStore.blurAmount = value }
+ 
+     var panelOpacity: Int
+-        get() = prefs.getInt(KEY_PANEL_OPACITY, DEFAULT_OPACITY).coerceIn(RANGE_PANEL_OPACITY)
+-        set(value) = prefs.edit { putInt(KEY_PANEL_OPACITY, value) }
++        get() = appearanceStore.panelOpacity
++        set(value) { appearanceStore.panelOpacity = value }
+ 
+     var handleHeight: Int
+         get() = handleStore.handleHeight
+@@ -1078,28 +1074,28 @@ class PanelPreferences(context: Context) {
+         set(value) { handleStore.handleVerticalOffset = value }
+ 
+     var accentColor: String
+-        get() = prefs.getString(KEY_ACCENT_COLOR, DEFAULT_ACCENT_COLOR) ?: DEFAULT_ACCENT_COLOR
+-        set(value) = prefs.edit { putString(KEY_ACCENT_COLOR, value) }
++        get() = appearanceStore.accentColor
++        set(value) { appearanceStore.accentColor = value }
+ 
+     var panelColumns: Int
+-        get() = (prefs.getInt(KEY_PANEL_COLUMNS, DEFAULT_PANEL_COLS)).coerceIn(RANGE_PANEL_COLUMNS)
+-        set(value) = prefs.edit { putInt(KEY_PANEL_COLUMNS, value.coerceIn(RANGE_PANEL_COLUMNS)) }
++        get() = appearanceStore.panelColumns
++        set(value) { appearanceStore.panelColumns = value }
+ 
+     var uiTheme: String
+-        get() = prefs.getString(KEY_UI_THEME, DEFAULT_THEME) ?: DEFAULT_THEME
+-        set(value) = prefs.edit { putString(KEY_UI_THEME, value) }
++        get() = appearanceStore.uiTheme
++        set(value) { appearanceStore.uiTheme = value }
+ 
+     var panelCornerRadius: Int
+-        get() = prefs.getInt(KEY_PANEL_RADIUS, DEFAULT_PANEL_RADIUS).coerceIn(RANGE_PANEL_RADIUS)
+-        set(value) = prefs.edit { putInt(KEY_PANEL_RADIUS, value) }
++        get() = appearanceStore.panelCornerRadius
++        set(value) { appearanceStore.panelCornerRadius = value }
+ 
+     var panelBackgroundColor: String
+-        get() = prefs.getString(KEY_PANEL_BG_COLOR, DEFAULT_PANEL_BG) ?: DEFAULT_PANEL_BG
+-        set(value) = prefs.edit { putString(KEY_PANEL_BG_COLOR, value) }
++        get() = appearanceStore.panelBackgroundColor
++        set(value) { appearanceStore.panelBackgroundColor = value }
+ 
+     var hideBackground: Boolean
+-        get() = prefs.getBoolean(KEY_HIDE_BG, DEFAULT_HIDE_BG)
+-        set(value) = prefs.edit { putBoolean(KEY_HIDE_BG, value) }
++        get() = appearanceStore.hideBackground
++        set(value) { appearanceStore.hideBackground = value }
+ 
+     var pillWidth: Int
+         get() = handleStore.pillWidth
+diff --git a/app/src/test/java/com/imi/smartedge/sidebar/panel/AppearanceStoreTest.kt b/app/src/test/java/com/imi/smartedge/sidebar/panel/AppearanceStoreTest.kt
+new file mode 100644
+index 0000000..eae65a9
+--- /dev/null
++++ b/app/src/test/java/com/imi/smartedge/sidebar/panel/AppearanceStoreTest.kt
+@@ -0,0 +1,115 @@
++package com.imi.smartedge.sidebar.panel
++
++import android.content.Context
++import androidx.test.core.app.ApplicationProvider
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Before
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++
++/** Pins what the appearance settings do today. */
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [34])
++class AppearanceStoreTest {
++
++    private val context: Context = ApplicationProvider.getApplicationContext()
++    private val prefs = context.getSharedPreferences("side_panel_prefs", Context.MODE_PRIVATE)
++
++    @Before fun clear() { prefs.edit().clear().commit() }
++
++    @Test fun defaultsWhenNothingStored() {
++        val s = AppearanceStore(prefs)
++        assertEquals(PanelPreferences.DEFAULT_ACCENT_COLOR, s.accentColor)
++        assertEquals(PanelPreferences.DEFAULT_USE_CUSTOM_ACCENT, s.useCustomAccent)
++        assertEquals(PanelPreferences.DEFAULT_THEME, s.uiTheme)
++        assertEquals(PanelPreferences.DEFAULT_THEME_MODE, s.themeMode)
++        assertEquals(PanelPreferences.DEFAULT_ICON_SHAPE, s.iconShape)
++        assertEquals(PanelPreferences.DEFAULT_OPACITY, s.panelOpacity)
++        assertEquals(PanelPreferences.DEFAULT_PANEL_COLS, s.panelColumns)
++        assertEquals(PanelPreferences.DEFAULT_PANEL_RADIUS, s.panelCornerRadius)
++        assertEquals(PanelPreferences.DEFAULT_PANEL_BG, s.panelBackgroundColor)
++        assertEquals(PanelPreferences.DEFAULT_HIDE_BG, s.hideBackground)
++        assertFalse(s.blurEnabled)
++        assertEquals(PanelPreferences.DEFAULT_BLUR_AMOUNT, s.blurAmount)
++        assertEquals(PanelPreferences.DEFAULT_ICON_PACK, s.selectedIconPack)
++        assertEquals("", s.iconPackLabel)
++        assertEquals(PanelPreferences.DEFAULT_HOME_BUTTON_STYLE, s.homeButtonStyle)
++    }
++
++    @Test fun valuesRoundTripUnderTheirKeys() {
++        val s = AppearanceStore(prefs)
++        s.accentColor = "#112233"
++        s.useCustomAccent = true
++        s.uiTheme = "custom-theme"
++        s.themeMode = 2
++        s.iconShape = PanelPreferences.SHAPE_CIRCLE
++        s.panelOpacity = 55
++        s.panelColumns = 2
++        s.panelCornerRadius = 30
++        s.panelBackgroundColor = "#445566"
++        s.hideBackground = true
++        s.blurEnabled = true
++        s.blurAmount = 20
++        s.selectedIconPack = "com.example.pack"
++        s.iconPackLabel = "Example"
++        s.homeButtonStyle = "home"
++        assertEquals("#112233", prefs.getString("accent_color", null))
++        assertTrue(prefs.getBoolean("use_custom_accent", false))
++        assertEquals("custom-theme", prefs.getString("ui_theme", null))
++        assertEquals(2, prefs.getInt("theme_mode", -1))
++        assertEquals(PanelPreferences.SHAPE_CIRCLE, prefs.getString("icon_shape", null))
++        assertEquals(55, prefs.getInt("panel_opacity", -1))
++        assertEquals(2, prefs.getInt("panel_columns", -1))
++        assertEquals(30, prefs.getInt("panel_radius", -1))
++        assertEquals("#445566", prefs.getString("panel_bg_color", null))
++        assertTrue(prefs.getBoolean("hide_bg", false))
++        assertTrue(prefs.getBoolean("blur_enabled", false))
++        assertEquals(20, prefs.getInt("blur_amount", -1))
++        assertEquals("com.example.pack", prefs.getString("selected_icon_pack", null))
++        assertEquals("Example", prefs.getString("selected_icon_pack_label", null))
++        assertEquals("home", prefs.getString("home_button_style", null))
++    }
++
++    @Test fun gettersClampStoredValuesToTheirRanges() {
++        prefs.edit().putInt("panel_opacity", 1).putInt("panel_columns", 9)
++            .putInt("panel_radius", 999).putInt("blur_amount", 1).commit()
++        val s = AppearanceStore(prefs)
++        assertEquals(10, s.panelOpacity)
++        assertEquals(2, s.panelColumns)
++        assertEquals(60, s.panelCornerRadius)
++        assertEquals(5, s.blurAmount)
++    }
++
++    @Test fun onlyTheColumnsSetterClampsOnWrite() {
++        val s = AppearanceStore(prefs)
++        s.panelColumns = 9
++        assertEquals(2, prefs.getInt("panel_columns", 0))
++        s.panelOpacity = 1
++        assertEquals(1, prefs.getInt("panel_opacity", 0))
++        assertEquals(10, s.panelOpacity)
++        s.themeMode = 99
++        assertEquals(99, s.themeMode)
++    }
++
++    @Test fun emptyIconPackLabelRemovesTheKey() {
++        val s = AppearanceStore(prefs)
++        s.iconPackLabel = "Example"
++        assertTrue(prefs.contains("selected_icon_pack_label"))
++        s.iconPackLabel = ""
++        assertFalse(prefs.contains("selected_icon_pack_label"))
++        assertEquals("", s.iconPackLabel)
++    }
++
++    @Test fun panelPreferencesDelegatesToTheSameKeys() {
++        val p = PanelPreferences(context)
++        p.accentColor = "#AABBCC"
++        p.blurEnabled = true
++        assertEquals("#AABBCC", prefs.getString("accent_color", null))
++        assertTrue(prefs.getBoolean("blur_enabled", false))
++        assertEquals("#AABBCC", p.accentColor)
++    }
++}
