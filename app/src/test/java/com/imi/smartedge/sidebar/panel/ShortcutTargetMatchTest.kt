@@ -1,10 +1,8 @@
 package com.imi.smartedge.sidebar.panel
 
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,33 +11,21 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Pins how AppRepository decides that an old stored shortcut pin and a
- * freshly parsed shortcut are the same target (the matching rule used by the
- * one-time shortcut pin migration). The method is private, so it is called by
- * reflection; the rule is "same action, data and component or package, and
- * every category and extra of the canonical intent is also in the stored one".
+ * Pins how the shortcut pin migration decides that an old stored shortcut pin
+ * and a freshly parsed shortcut are the same target: same action, data and
+ * component or package, and every category and extra of the canonical intent
+ * is also in the stored one.
  *
  * These tests describe current behaviour. A failure on a clean master is a
- * finding to report, not a test to loosen.
- *
- * Not covered here: the migration run itself (reading pins, scanning live
- * shortcuts, rewriting and carrying labels). That needs the shortcut scan to
- * be replaceable in a test, which is a small code change of its own.
+ * finding to report, not a test to loosen. The migration run itself is
+ * covered by ShortcutPinMigrationTest.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ShortcutTargetMatchTest {
 
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val repo = AppRepository(context)
-
-    private fun same(stored: Intent, canonical: Intent): Boolean {
-        val m = AppRepository::class.java.getDeclaredMethod(
-            "sameShortcutTarget", Intent::class.java, Intent::class.java
-        )
-        m.isAccessible = true
-        return m.invoke(repo, stored, canonical) as Boolean
-    }
+    private fun same(stored: Intent, canonical: Intent): Boolean =
+        ShortcutPinMigration.sameShortcutTarget(stored, canonical)
 
     private fun base() = Intent("android.intent.action.VIEW").apply {
         data = Uri.parse("https://example.com/a")
