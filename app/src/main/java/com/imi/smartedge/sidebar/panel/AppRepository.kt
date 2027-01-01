@@ -1157,7 +1157,7 @@ class AppRepository(context: Context) {
      * and the stale URI still launches with the leaked categories.
      *
      * For each stored `intent:` pin, the current shortcut whose canonical
-     * intent plausibly is the same shortcut (see [sameShortcutTarget]) has
+     * intent plausibly is the same shortcut (see [ShortcutPinMigration.sameShortcutTarget]) has
      * its URI replace the stored one. A stored URI that matches no current
      * shortcut (the shortcut no longer exists) is left alone — never delete
      * a user pin — and one matching more than one shortcut (ambiguous) is
@@ -1174,94 +1174,16 @@ class AppRepository(context: Context) {
         if (panelPrefs.shortcutPinsMigrated) return
         if (!shortcutPinsMigrationAttempted.compareAndSet(false, true)) return
         try {
-            val stored = panelPrefs.getPanelApps()
-            val intentPins = stored.filter { it.startsWith("intent:") }
-            if (intentPins.isEmpty()) {
-                panelPrefs.shortcutPinsMigrated = true // nothing to migrate
-                return
-            }
             // Canonical URIs the parser produces today. Live shortcuts
             // (LauncherApps) never went through the XML parser, so their
-            // URIs never changed — an exact match is skipped below and
-            // only genuinely-changed static URIs are rewritten.
+            // URIs never changed; an exact match is skipped and only
+            // genuinely-changed static URIs are rewritten.
             val current = getShortcutsByPackage().flatMap { it.items }
-            // An empty scan may be a transient failure: leave the flag unset so
-            // the next process start retries (the in-process guard above stops
-            // a re-scan on every panel open).
-            if (current.isEmpty()) return
-            val rewrites = mutableMapOf<String, String>() // old URI -> canonical URI
-            for (oldUri in intentPins) {
-                val oldIntent = try {
-                    android.content.Intent.parseUri(oldUri, android.content.Intent.URI_INTENT_SCHEME)
-                } catch (_: Exception) {
-                    continue
-                }
-                val matches = current.filter { info ->
-                    val canonicalUri = info.intentUri ?: return@filter false
-                    if (canonicalUri == oldUri) return@filter false // already canonical
-                    val canonical = try {
-                        android.content.Intent.parseUri(canonicalUri, android.content.Intent.URI_INTENT_SCHEME)
-                    } catch (_: Exception) {
-                        return@filter false
-                    }
-                    sameShortcutTarget(oldIntent, canonical)
-                }
-                if (matches.size == 1) {
-                    matches.single().intentUri?.let { rewrites[oldUri] = it }
-                }
-            }
-            if (rewrites.isEmpty()) {
-                panelPrefs.shortcutPinsMigrated = true // scan worked, nothing changed
-                return
-            }
-            // Read the labels BEFORE setPanelApps: it prunes labels of ids
-            // no longer pinned, so reading after the rewrite would find
-            // the old keys already gone and carry nothing over.
-            val labels = panelPrefs.getPanelItemLabels()
-            val rewritten = stored.map { rewrites[it] ?: it }
-            panelPrefs.setPanelApps(rewritten)
-            // Carry display labels over to the new ids: setPanelApps
-            // prunes labels of ids no longer pinned, so the old keys are
-            // gone — re-attach them under the new ids (setPanelItemLabels
-            // keeps only labels of pinned ids, which these now are).
-            val carried = rewrites.mapNotNull { (old, new) ->
-                labels[old]?.let { new to it }
-            }.toMap()
-            if (carried.isNotEmpty()) panelPrefs.setPanelItemLabels(carried)
-            panelPrefs.shortcutPinsMigrated = true
+            ShortcutPinMigration.run(panelPrefs, current.map { it.intentUri })
         } catch (e: Exception) {
             // Flag stays unset: retried on the next process start.
             Log.w(TAG, "shortcut pin migration failed", e)
         }
-    }
-
-    /**
-     * Whether two parsed intents plausibly address the same shortcut: same
-     * action, data and component/package, and every category and extra the
-     * canonical intent carries is also in the stored one. The pre-d7d4bca
-     * parser leaked <categories>/<extra> from outside <intent> into the
-     * launch intent, so a v1.5.5 pin's URI has the canonical parts PLUS
-     * leaked ones — subset, not equality, is the match.
-     */
-    private fun sameShortcutTarget(stored: android.content.Intent, canonical: android.content.Intent): Boolean {
-        if (stored.action != canonical.action) return false
-        if (stored.data != canonical.data) return false
-        if (stored.component != canonical.component) return false
-        val storedPkg = stored.component?.packageName ?: stored.`package`
-        val canonicalPkg = canonical.component?.packageName ?: canonical.`package`
-        if (storedPkg != canonicalPkg) return false
-        val storedCategories = stored.categories ?: emptySet()
-        val canonicalCategories = canonical.categories ?: emptySet()
-        if (!storedCategories.containsAll(canonicalCategories)) return false
-        val storedExtras = stored.extras
-        val canonicalExtras = canonical.extras
-        if (canonicalExtras != null) {
-            if (storedExtras == null) return false
-            for (key in canonicalExtras.keySet()) {
-                if (storedExtras.get(key) != canonicalExtras.get(key)) return false
-            }
-        }
-        return true
     }
 
     suspend fun getPanelApps(): List<AppInfo> = withContext(Dispatchers.IO) {
