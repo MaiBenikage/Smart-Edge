@@ -1,0 +1,190 @@
+diff --git a/app/src/main/java/com/imi/smartedge/sidebar/panel/FloatingPanelService.kt b/app/src/main/java/com/imi/smartedge/sidebar/panel/FloatingPanelService.kt
+index a18b705..1e3cf78 100644
+--- a/app/src/main/java/com/imi/smartedge/sidebar/panel/FloatingPanelService.kt
++++ b/app/src/main/java/com/imi/smartedge/sidebar/panel/FloatingPanelService.kt
+@@ -66,9 +66,7 @@ class FloatingPanelService : Service() {
+             Log.d(TAG, "External torch change: $enabled for camera $cameraId. Master state: $isFlashlightOn")
+         }
+     }
+-    private var screenshotHideViews: List<View>? = null
+-    private var screenshotPrevAlphas: List<Float>? = null
+-    private val screenshotRestoreRunnable = Runnable { restoreScreenshotUi() }
++    private var toolActions: ToolActions? = null
+     private var blackScreen: BlackScreenHelper? = null
+ 
+     private var contentPicker: ContentPickerHelper? = null
+@@ -255,6 +253,18 @@ class FloatingPanelService : Service() {
+             showBars = { showSystemBarsForOverlay(it) },
+             isContentPickerActive = { contentPicker?.isActive == true }
+         )
++        toolActions = ToolActions(
++            context = this,
++            handler = handler,
++            scope = serviceScope,
++            viewsToHide = { listOfNotNull(rootLayout, sidePanelView, pickerPanelView, edgeHandleView, notchHandleView) },
++            hideIndicatorNow = { indicator.hideNow() },
++            closePanelImmediate = { closePanel(immediate = true) },
++            showIndicator = { showIndicator(it) },
++            isAccessibilityEnabled = { isAccessibilityServiceEnabled() },
++            isBlackScreenActive = { blackScreen?.isActive == true },
++            isContentPickerActive = { contentPicker?.isActive == true }
++        )
+         blackScreen?.restorePersisted()
+         // The engine-lost callback reads panelPrefs, so it must be assigned
+         // AFTER panelPrefs exists: if the engine dies between service start
+@@ -509,101 +519,11 @@ class FloatingPanelService : Service() {
+     }
+ 
+     fun triggerScreenshot() {
+-        // The indicator is hidden outright, not alpha-hidden and restored:
+-        // cancelling its fade animation here drops the fade's end action
+-        // (visibility = GONE), so a capture taken mid-fade restored it to a
+-        // visible alpha with no fade left to remove it.
+-        indicator.hideNow()
+-        // A hide is already in flight (two rapid screenshots): the views
+-        // are already at alpha 0, so re-capturing "previous" alphas would
+-        // save 0 and the restore would leave the overlays invisible. Keep
+-        // the original alphas and just re-arm the safety restore timer.
+-        if (screenshotHideViews != null) {
+-            handler.removeCallbacks(screenshotRestoreRunnable)
+-            handler.postDelayed(screenshotRestoreRunnable, SCREENSHOT_RESTORE_DELAY_MS)
+-            return
+-        }
+-        // Hide overlays instantly (alpha = 0) so the system screenshot does not
+-        // capture the sidebar/picker/handle. Keep the panel open.
+-        val viewsToHide = listOfNotNull(
+-            rootLayout,
+-            sidePanelView,
+-            pickerPanelView,
+-            edgeHandleView,
+-            notchHandleView
+-        )
+-        // Cancel any in-flight restore from a previous capture.
+-        handler.removeCallbacks(screenshotRestoreRunnable)
+-        screenshotHideViews = viewsToHide
+-        screenshotPrevAlphas = viewsToHide.map { it.alpha }
+-        viewsToHide.forEach { view ->
+-            view.animate().cancel()
+-            view.alpha = 0f
+-        }
+-
+-        // One frame so alpha=0 is committed, then dispatch capture.
+-        // Restore is driven by ACTION_SCREENSHOT_UI_RESTORE from the accessibility
+-        // service (preferred) with a safety timeout fallback.
+-        handler.post {
+-            if (!isAccessibilityServiceEnabled()) {
+-                // Accessibility is off: startService would create a plain,
+-                // non-connected instance whose performGlobalAction returns
+-                // false, so go straight to the automation fallback.
+-                takeScreenshotViaAutomation()
+-            } else {
+-                try {
+-                    val intent = Intent(this, PanelAccessibilityService::class.java).apply {
+-                        action = PanelAccessibilityService.ACTION_TAKE_SCREENSHOT
+-                    }
+-                    startService(intent)
+-                } catch (e: SecurityException) {
+-                    Log.e(TAG, "startService(PanelAccessibilityService) denied; falling back to AutomationManager.takeScreenshot()", e)
+-                    takeScreenshotViaAutomation()
+-                } catch (e: Exception) {
+-                    Log.e(TAG, "Failed to dispatch screenshot intent", e)
+-                }
+-            }
+-            // Safety net if accessibility never acks restore (OEM quirks).
+-            handler.postDelayed(screenshotRestoreRunnable, SCREENSHOT_RESTORE_DELAY_MS)
+-        }
+-    }
+-
+-    /** Screenshot via the Shizuku/root automation engine, off the main thread
+-     *  (a shell call can take seconds on a cold engine probe). */
+-    private fun takeScreenshotViaAutomation() {
+-        serviceScope.launch(Dispatchers.IO) {
+-            try {
+-                AutomationManager.takeScreenshot()
+-            } catch (e: Exception) {
+-                Log.e(TAG, "Automation screenshot fallback failed", e)
+-            }
+-        }
+-    }
+-
+-    /** Lock screen via the Shizuku/root automation engine, off the main thread. */
+-    private fun lockScreenViaAutomation() {
+-        // Never block the main thread on a shell call (it can take seconds
+-        // on a cold engine probe); see ActionDispatcher.
+-        // The failure indicator must be posted back to the main thread.
+-        serviceScope.launch(Dispatchers.IO) {
+-            try {
+-                AutomationManager.performLockScreen()
+-            } catch (e: Exception) {
+-                Log.e(TAG, "Automation lock fallback failed", e)
+-                handler.post { showIndicator(getString(R.string.toast_lock_screen_failed)) }
+-            }
+-        }
++        toolActions?.screenshot()
+     }
+ 
+     private fun restoreScreenshotUi() {
+-        handler.removeCallbacks(screenshotRestoreRunnable)
+-        val views = screenshotHideViews ?: return
+-        val alphas = screenshotPrevAlphas
+-        views.forEachIndexed { index, view ->
+-            view.alpha = alphas?.getOrElse(index) { 1f } ?: 1f
+-        }
+-        screenshotHideViews = null
+-        screenshotPrevAlphas = null
++        toolActions?.restoreScreenshotUi()
+     }
+ 
+     private fun toggleFlashlight() {
+@@ -704,39 +624,7 @@ class FloatingPanelService : Service() {
+     }
+ 
+     private fun activateLockScreen() {
+-        try {
+-            // Mutual exclusion: locking during Black Screen or Content Picker is
+-            // meaningless (black screen already turned the screen off; the picker
+-            // owns a full-screen overlay). Bail out cleanly.
+-            if (blackScreen?.isActive == true || contentPicker?.isActive == true) return
+-            closePanel(immediate = true)
+-            val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+-            dpm.lockNow()
+-        } catch (e: SecurityException) {
+-            Log.e(TAG, "Device admin required for lock screen; trying fallbacks", e)
+-            if (isAccessibilityServiceEnabled()) {
+-                try {
+-                    val intent = Intent(this, PanelAccessibilityService::class.java).apply {
+-                        action = PanelAccessibilityService.ACTION_LOCK_SCREEN
+-                    }
+-                    startService(intent)
+-                } catch (e2: SecurityException) {
+-                    Log.e(TAG, "startService denied for lock; trying AutomationManager", e2)
+-                    lockScreenViaAutomation()
+-                } catch (e2: Exception) {
+-                    Log.e(TAG, "Accessibility lock fallback failed", e2)
+-                    showIndicator(getString(R.string.toast_lock_screen_failed))
+-                }
+-            } else {
+-                // Accessibility is off: startService would create a plain,
+-                // non-connected instance whose performGlobalAction returns
+-                // false, so skip it and go straight to automation.
+-                lockScreenViaAutomation()
+-            }
+-        } catch (e: Exception) {
+-            Log.e(TAG, "Failed to lock screen", e)
+-            showIndicator(getString(R.string.toast_lock_screen_failed))
+-        }
++        toolActions?.lockScreen()
+     }
+ 
+     private fun openFavoriteApp(slotKey: String? = null) {
+@@ -796,8 +684,8 @@ class FloatingPanelService : Service() {
+         // runnable as well as anything scheduled via postDelayed above.
+         handler.removeCallbacksAndMessages(null)
+         // Drop screenshot-restore state so it doesn't pin Views across restarts.
+-        screenshotHideViews = null
+-        screenshotPrevAlphas = null
++        toolActions?.dispose()
++        toolActions = null
+         // Removes the standalone indicator overlay and drops its references.
+         if (::indicator.isInitialized) indicator.dispose()
+         // Audit L2: cancel the AppRepository's preload scope BEFORE tearing
