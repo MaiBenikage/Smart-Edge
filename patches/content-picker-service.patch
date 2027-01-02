@@ -6,7 +6,7 @@ index fb6ac62..a18b705 100644
      private val screenshotRestoreRunnable = Runnable { restoreScreenshotUi() }
      private var blackScreen: BlackScreenHelper? = null
  
--    // ── Content Picker state ────────────────────────────────────────────────────────────────
+-    // ── Content Picker state ──────────────────────────────────────────────
 -    private var contentPickerOverlay: android.widget.FrameLayout? = null
 -    private var contentPickerOverlayParams: WindowManager.LayoutParams? = null
 -    private var contentPickerControls: List<ContentInfo> = emptyList()
@@ -437,5 +437,6 @@ index fb6ac62..a18b705 100644
                      "smartedge.tool.lockscreen" -> activateLockScreen()
 -                    "smartedge.tool.content_picker" -> startContentPicker()
 +                    "smartedge.tool.content_picker" -> contentPicker?.start()
-                     // Volume/Brightness taps are handled in SidePanelView / PanelAccessibilityService with the shared long-press-drag gesture. Keep these as safe fallbacks
+                     // Volume/Brightness taps are handled in SidePanelView / PanelAppsAdapter
+                     // with the shared long-press-drag gesture. Keep these as safe fallbacks
                      // that match the dashboard semantics and do NOT close the panel.
