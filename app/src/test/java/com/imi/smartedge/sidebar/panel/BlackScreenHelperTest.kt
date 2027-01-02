@@ -68,6 +68,35 @@ class BlackScreenHelperTest {
         assertFalse(prefs.getBoolean("active", false))
     }
 
+    private fun dimmedSessionWithoutOverlay() {
+        prefs.edit()
+            .putBoolean("active", true)
+            .putInt("brightness", 77)
+            .putInt("brightness_mode", 0)
+            .putInt("screen_off_timeout", 30000)
+            .putBoolean("true_screen_off", false)
+            .commit()
+    }
+
+    @Test fun deactivateClearsDimmedSessionWithoutOverlay() {
+        dimmedSessionWithoutOverlay()
+        helper().deactivate()
+        assertFalse(prefs.getBoolean("active", false))
+    }
+
+    @Test fun disposeClearsDimmedSessionWithoutOverlay() {
+        dimmedSessionWithoutOverlay()
+        var pickerStopped = false
+        helper().dispose { pickerStopped = true }
+        assertTrue(pickerStopped)
+        assertFalse(prefs.getBoolean("active", false))
+    }
+
+    @Test fun disposeWithNoSessionLeavesPrefsEmpty() {
+        helper().dispose {}
+        assertFalse(prefs.contains("active"))
+    }
+
     @Test fun helperStartsInactive() {
         assertFalse(helper().isActive)
     }
